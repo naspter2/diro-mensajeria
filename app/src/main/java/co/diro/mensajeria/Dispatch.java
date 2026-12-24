@@ -94,6 +94,9 @@ final class Dispatch {
                 data.getJSONArray("couriers").put(new JSONObject().put("name", name).put("key", key));
                 return null;
             }
+            case "password":
+                data.put("adminKey", action.getString("key"));
+                return null;
             case "removeCourier": {
                 int i = courierIndex(action.getString("name"));
                 if (i < 0) return "Ese mensajero ya no existe";

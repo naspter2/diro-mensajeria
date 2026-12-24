@@ -90,6 +90,17 @@ public class DispatchTest {
     }
 
     @Test
+    public void cambiarLaContrasenaDelAdministradorNoTocaLoDemas() throws Exception {
+        jefe("save").apply("order", order("Luis"));
+        assertNotNull(as("Luis", "password").apply("id", 1, "key", "robada"));
+        assertNull(jefe("password").apply("key", "nueva"));
+        JSONObject team = new JSONObject(saved);
+        assertEquals("nueva CODIGO", team.getString("adminKey") + " " + team.getString("code"));
+        assertEquals(2, team.getJSONArray("couriers").length());
+        assertEquals(1, count("Luis", "orders"));
+    }
+
+    @Test
     public void validaDatosYPermisos() throws Exception {
         assertNotNull(jefe("save").apply("order", order("Luis").put("client", " ")));
         assertNotNull(jefe("save").apply("order", order("Luis").put("bill", 20000)));

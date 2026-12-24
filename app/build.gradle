@@ -7,8 +7,8 @@ android {
         applicationId = 'co.diro.mensajeria'
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = '2.0.1'
+        versionCode = 5
+        versionName = '2.0.2'
     }
     signingConfigs {
         // La llave y su clave solo existen en los secretos de GitHub: este repositorio es público

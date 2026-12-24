@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
 import android.content.DialogInterface;
 import android.content.Intent;
@@ -53,6 +54,7 @@ import java.util.function.Consumer;
 public class MainActivity extends Activity {
     private static final int RADIO = 0, ORDERS = 1, HISTORY = 2, MAP = 3, TEAM = 4;
     private static final int MIN_PASSWORD = 6;
+    private static final int UNLOCK = 2;
 
     private EditText name, password, code;
     private RadioGroup role;
@@ -82,6 +84,7 @@ public class MainActivity extends Activity {
         role.setOnCheckedChangeListener((group, id) -> showLoginRole());
         showLoginRole();
         findViewById(R.id.enter).setOnClickListener(v -> logIn());
+        findViewById(R.id.forgot).setOnClickListener(v -> resetPassword());
         findViewById(R.id.logout).setOnClickListener(v -> confirm("¿Cerrar la sesión?", isAdmin()
                 ? "Los mensajeros no podrán recibir ni responder domicilios hasta que vuelvas a entrar. No se borra nada."
                 : "Dejarás de recibir domicilios y de compartir tu ubicación.", "Salir", this::logOut));
@@ -175,6 +178,7 @@ public class MainActivity extends Activity {
             }
         }
         findViewById(R.id.codeRow).setVisibility(admin ? View.GONE : View.VISIBLE);
+        findViewById(R.id.forgot).setVisibility(admin && !newTeam ? View.VISIBLE : View.GONE);
         ((TextView) findViewById(R.id.loginHelp)).setText(!admin
                 ? "Pídele al administrador tu usuario, tu contraseña y el código. Mientras tengas la sesión abierta, él verá tu ubicación en el mapa."
                 : newTeam ? "Crea tu usuario. Este celular guardará los mensajeros y los domicilios del equipo."
@@ -227,6 +231,50 @@ public class MainActivity extends Activity {
             return "No se pudieron leer o guardar los datos del equipo";
         } catch (GeneralSecurityException e) {
             throw new IllegalStateException(e);
+        }
+    }
+
+    /** Quien puede desbloquear este celular ya tiene los datos en la mano: eso basta para poner otra contraseña. */
+    private void resetPassword() {
+        Intent unlock = getSystemService(KeyguardManager.class).createConfirmDeviceCredentialIntent(
+                getString(R.string.app_name), "Confirma que este celular es tuyo para poner otra contraseña.");
+        if (unlock == null) toast("Primero ponle PIN, patrón o contraseña a este celular en Ajustes > Seguridad y vuelve a intentarlo.");
+        else startActivityForResult(unlock, UNLOCK);
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request == UNLOCK && result == RESULT_OK) askNewPassword();
+    }
+
+    private void askNewPassword() {
+        try {
+            JSONObject team = new JSONObject(RadioService.readTeam(this));
+            String admin = team.getString("admin");
+            LinearLayout fields = fields();
+            EditText secret = field(fields, "Contraseña nueva, mínimo " + MIN_PASSWORD, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+            form("Usuario: " + admin, fields, "Guardar", () -> {
+                String typed = secret.getText().toString();
+                if (typed.length() < MIN_PASSWORD) return "La contraseña tiene al menos " + MIN_PASSWORD + " caracteres";
+                try {
+                    String key = Crypto.userKey(admin, typed, team.getString("code"));
+                    if (RadioService.running != null) { // con la sesión abierta, los datos vivos los tiene el servicio
+                        String error = send(new JSONObject().put("t", "password").put("key", key));
+                        if (error != null) return error;
+                    } else {
+                        RadioService.writeTeam(this, team.put("adminKey", key).toString());
+                        name.setText(admin);
+                    }
+                    toast("Contraseña guardada");
+                    return null;
+                } catch (IOException e) {
+                    return "No se pudo guardar";
+                } catch (JSONException | GeneralSecurityException e) {
+                    throw new IllegalStateException(e);
+                }
+            });
+        } catch (IOException | JSONException e) {
+            toast("No se pudieron leer los datos del equipo");
         }
     }
 
@@ -352,6 +400,7 @@ public class MainActivity extends Activity {
                 header = "Código del equipo: " + niceCode();
                 for (JSONObject courier : list(radio.state, "couriers")) items.add(courierCard(radio.state, courier));
                 if (items.isEmpty()) header += "\n\nCrea el usuario de cada mensajero para poder asignarle domicilios.";
+                items.add(adminCard());
             } else {
                 for (JSONObject order : list(radio.state, tab == ORDERS ? "orders" : "history")) items.add(orderCard(order, admin, radio.linked));
                 if (!admin) header = account(radio.state, RadioService.prefs(this).getString("name", ""));
@@ -443,6 +492,16 @@ public class MainActivity extends Activity {
             card.add("Ver ruta", true, () -> open(new Intent(Intent.ACTION_VIEW, Uri.parse("geo:0,0?q=" + Uri.encode(card.title))), "No hay una app de mapas instalada"));
             if (!phone.isEmpty()) card.add("Llamar", true, () -> open(new Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", phone, null)), "Este celular no puede llamar"));
         }
+        return card;
+    }
+
+    private Card adminCard() {
+        Card card = new Card();
+        card.color = R.color.muted;
+        card.label = "Administrador";
+        card.title = RadioService.prefs(this).getString("name", "");
+        card.body = "Los datos del equipo están en este celular.";
+        card.add("Cambiar contraseña", true, this::resetPassword);
         return card;
     }
 
@@ -543,7 +602,7 @@ public class MainActivity extends Activity {
 
         form(isNew ? "Nuevo domicilio" : "Editar domicilio #" + order.optInt("id"), form, "Guardar", () -> {
             try {
-                return RadioService.running.act(new JSONObject().put("t", "save").put("order", new JSONObject()
+                return send(new JSONObject().put("t", "save").put("order", new JSONObject()
                         .put("id", order.optInt("id")).put("client", text(client)).put("phone", text(phone))
                         .put("address", text(address)).put("content", text(content))
                         .put("value", number(value, -1)).put("fee", number(fee, -1)).put("bill", number(bill, 0))
@@ -567,10 +626,7 @@ public class MainActivity extends Activity {
     }
 
     private void newCourier() {
-        LinearLayout fields = new LinearLayout(this);
-        fields.setOrientation(LinearLayout.VERTICAL);
-        int side = Math.round(24 * getResources().getDisplayMetrics().density);
-        fields.setPadding(side, side / 2, side, 0);
+        LinearLayout fields = fields();
         EditText user = field(fields, "Usuario", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
         EditText secret = field(fields, "Contraseña, mínimo " + MIN_PASSWORD, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
         form("Nuevo mensajero", fields, "Crear", () -> {
@@ -580,7 +636,7 @@ public class MainActivity extends Activity {
             if (key.length() < MIN_PASSWORD) return "La contraseña tiene al menos " + MIN_PASSWORD + " caracteres";
             String error;
             try {
-                error = RadioService.running.act(new JSONObject().put("t", "addCourier").put("name", who)
+                error = send(new JSONObject().put("t", "addCourier").put("name", who)
                         .put("key", Crypto.userKey(who, key, RadioService.prefs(this).getString("code", ""))));
             } catch (JSONException | GeneralSecurityException e) {
                 throw new IllegalStateException(e);
@@ -611,16 +667,18 @@ public class MainActivity extends Activity {
     // ---------------------------------------------------------------- Ayudas
 
     private void act(Object... fields) {
-        RadioService radio = RadioService.running;
-        if (radio == null) return;
         try {
             JSONObject action = new JSONObject().put("t", fields[0]);
             for (int i = 1; i < fields.length; i += 2) action.put((String) fields[i], fields[i + 1]);
-            String error = radio.act(action);
+            String error = send(action);
             if (error != null) toast(error);
         } catch (JSONException e) {
             throw new IllegalStateException(e);
         }
+    }
+
+    private static String send(JSONObject action) {
+        return RadioService.running == null ? "La sesión se cerró" : RadioService.running.act(action);
     }
 
     private interface Submit {
@@ -633,22 +691,28 @@ public class MainActivity extends Activity {
                 .setPositiveButton(action, null).setNegativeButton("Cancelar", null).show();
         // Con el botón normal el formulario se cerraría aunque haya un error y se perdería lo escrito.
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String error = RadioService.running == null ? "La sesión se cerró" : submit.run();
+            String error = submit.run();
             if (error == null) dialog.dismiss();
             else toast(error);
         });
     }
 
     private void ask(String title, int type, String action, Consumer<String> then) {
-        LinearLayout fields = new LinearLayout(this);
-        int side = Math.round(24 * getResources().getDisplayMetrics().density);
-        fields.setPadding(side, side / 2, side, 0);
+        LinearLayout fields = fields();
         EditText answer = field(fields, "Motivo", type);
         form(title, fields, action, () -> {
             if (text(answer).isEmpty()) return "Escribe el motivo";
             then.accept(text(answer));
             return null;
         });
+    }
+
+    private LinearLayout fields() {
+        LinearLayout fields = new LinearLayout(this);
+        fields.setOrientation(LinearLayout.VERTICAL);
+        int side = Math.round(24 * getResources().getDisplayMetrics().density);
+        fields.setPadding(side, side / 2, side, 0);
+        return fields;
     }
 
     private EditText field(LinearLayout parent, String hint, int type) {
