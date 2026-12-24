@@ -1,0 +1,106 @@
+import subprocess, re, time, base64, io, json, threading, glob, sys
+from PIL import Image
+PKG='co.diro.mensajeria'; fails=[]
+def sh(c, t=60): return subprocess.run(c, shell=True, capture_output=True, text=True, timeout=t).stdout
+def adb(c): return sh('adb shell '+json.dumps(c))
+def dump():
+    for _ in range(6):
+        adb('uiautomator dump /sdcard/u.xml'); x=sh('adb exec-out cat /sdcard/u.xml')
+        if '<node' in x: return x
+        time.sleep(1)
+    return ''
+def nodes(x):
+    out=[]
+    for m in re.finditer(r'<node [^>]*>', x):
+        n=dict(re.findall(r'([\w-]+)="([^"]*)"', m[0])); b=list(map(int,re.findall(r'\d+', n.get('bounds','')))); n['b']=b
+        out.append(n)
+    return out
+def find(f, tmo=12):
+    t=time.time()
+    while time.time()-t<tmo:
+        for n in nodes(dump()):
+            if f(n): return n
+        time.sleep(.4)
+def center(n): b=n['b']; return (b[0]+b[2])//2,(b[1]+b[3])//2
+def tapn(n): adb('input tap %d %d'%center(n)); time.sleep(.6)
+def tap(text, tmo=12):
+    n=find(lambda n:n.get('text','').lower()==text.lower() and n.get('enabled')=='true', tmo)
+    if not n: fails.append('no encuentro '+text); print('FALLA no encuentro',text,[k['text'] for k in nodes(dump()) if k.get('text')]); shot('falla_'+text.replace(' ','_')); return
+    tapn(n)
+def rid(i): return lambda n:n.get('resource-id','').endswith(':id/'+i)
+def scroll_to(i):
+    for _ in range(6):
+        n=next((n for n in nodes(dump()) if rid(i)(n)),None)
+        if n and n['b'][3]-n['b'][1]>60: return n
+        adb('input swipe 540 1500 540 1000 300'); time.sleep(.5)
+def typ(i, text):
+    n=scroll_to(i)
+    if not n: fails.append('campo '+i); print('FALLA campo',i); return
+    tapn(n); adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3); 
+def hide(): 
+    if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 111'); time.sleep(.5)
+def sees(what, text, tmo=15):
+    n=find(lambda n: text.lower() in n.get('text','').replace('&#10;',' ').lower(), tmo); print(('ok     ' if n else 'FALLA  ')+what)
+    if not n: fails.append(what); print('   en pantalla:',[k['text'] for k in nodes(dump()) if k.get('text')])
+    return n
+def shot(name):
+    p=subprocess.run('adb exec-out screencap -p',shell=True,capture_output=True).stdout
+    try: im=Image.open(io.BytesIO(p)).convert('RGB')
+    except Exception as e: print('sin captura',e); return
+    im=im.resize((400,int(im.height*400/im.width))); b=io.BytesIO(); im.save(b,'JPEG',quality=62)
+    s=base64.b64encode(b.getvalue()).decode(); print('IMG_BEGIN '+name)
+    for i in range(0,len(s),1000): print('IMG '+s[i:i+1000])
+    print('IMG_END',flush=True)
+def crash(where):
+    c=sh('adb logcat -d -b crash')
+    if PKG in c: fails.append('se cerro en '+where); print('FALLA CIERRE en',where,c[-3500:])
+class Host:
+    def __init__(s,*a):
+        s.log=[]; s.p=subprocess.Popen(['java','-cp','host:host/json.jar','co.diro.mensajeria.Host',*a],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True)
+        threading.Thread(target=lambda:[s.log.append(l.strip()) for l in s.p.stdout],daemon=True).start()
+    def send(s,**k): s.p.stdin.write(json.dumps(k)+'\n'); s.p.stdin.flush()
+    def until(s,what,t,tmo=25):
+        e=time.time()+tmo
+        while time.time()<e:
+            if any(t in l for l in s.log[-3:]): print('ok     '+what); return
+            time.sleep(.2)
+        fails.append(what); print('FALLA ',what,s.log[-3:])
+apk=glob.glob('app/build/outputs/apk/debug/*.apk')[0]; print(sh('adb install -r -g '+apk,180))
+adb('dumpsys deviceidle whitelist +'+PKG); adb('settings put secure show_ime_with_hard_keyboard 0'); sh('adb logcat -c')
+start=lambda: (adb('am start -W -n '+PKG+'/.MainActivity'), time.sleep(2))
+# ---------- administrador
+start(); sees('abre en la entrada','Código del equipo'); shot('01_entrada')
+tap('Administrador'); sees('ofrece crear equipo','Crear equipo'); typ('name','Jefe'); typ('password','jefe123'); hide(); shot('02_crear_equipo'); tap('Crear equipo')
+sees('entra como administrador','Jefe · Administrador',30); sees('sin domicilios','No hay domicilios'); crash('entrar'); shot('03_admin_vacio')
+tap('Equipo'); n=sees('muestra el codigo','Código del equipo:'); code=re.search(r'([A-Z0-9]{4}-){2}[A-Z0-9]{4}',n['text'])[0].replace('-','') if n else ''
+tap('Nuevo mensajero'); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[0]); adb("input text 'Luis'"); tapn([x for x in nodes(dump()) if x.get('class')=='android.widget.EditText'][1]); adb("input text 'luis123'"); hide(); shot('04_nuevo_mensajero'); tap('Crear')
+sees('da los datos para entrar','luis123'); shot('05_datos'); tap('Cerrar'); sees('mensajero en la lista','Desconectado')
+sh('adb forward tcp:47475 tcp:47475'); luis=Host('courier',code,'Luis','luis123'); luis.until('mensajero entra','STATE' if False else 'MSG',30)
+luis.send(t='place',lat=10.3997,lon=-75.5144); sees('conectado con ubicacion','ubicación de'); shot('06_equipo')
+tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tap('Guardar'); 
+for i,t in (('client','Marta Perez'),('phone','3001234567'),('address','Calle 30 # 17-109, Manga, Cartagena'.replace('#','No')),('content','2 pizzas y 1 gaseosa'),('value','40000'),('fee','5000'),('bill','20000')): typ(i,t)
+hide(); scroll_to('courier'); sees('avisa que el billete no alcanza','no alcanza'); shot('08_billete'); tap('Guardar'); sees('no cierra con error','Nuevo domicilio')
+n=scroll_to('bill'); tapn(n); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
+n=scroll_to('courier'); tapn(n); tap('Luis'); shot('09_formulario_lleno'); tap('Guardar'); sees('queda esperando','Esperando respuesta de Luis'); shot('10_enviado'); crash('crear domicilio')
+luis.send(t='answer',id=1,accept=False,reason='Muy lejos'); sees('rechazado por asignar','Rechazado – por asignar'); shot('11_rechazado')
+tap('Asignar'); tap('Luis'); sees('reasignado','Esperando respuesta'); luis.send(t='answer',id=1,accept=True); sees('asignado','Asignado a Luis')
+tap('Mapa'); time.sleep(9); shot('12_mapa'); crash('mapa'); tap('Radio'); sees('radio del administrador','Canal libre'); shot('13_radio')
+n=find(rid('talk')); x,y=center(n); p=subprocess.Popen(['adb','shell','input swipe %d %d %d %d 3000'%(x,y,x,y)]); time.sleep(1.5); shot('14_hablando'); p.wait(); sees('suelta y queda libre','Canal libre'); crash('hablar')
+for s in ('recogido','en_camino','entregado'): luis.send(t='advance',id=1,to=s); time.sleep(.5)
+tap('Historial'); sees('historial','Entregado por Luis'); shot('15_historial'); tap('Equipo'); sees('cuenta del mensajero','$5.000'); 
+adb('am force-stop '+PKG); start(); sees('sigue con la sesion abierta','Jefe · Administrador',20); tap('Historial'); sees('datos guardados','Entregado por Luis'); luis.p.kill()
+tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada','Código del equipo'); crash('salir')
+# ---------- mensajero, en modo oscuro
+adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); print(sh('adb emu redir add udp:47476:47474')); sh('adb emu geo fix -75.5144 10.3997')
+CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')
+start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Entrar'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
+tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Entrar'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
+o=dict(client='Marta Perez',phone='3001234567',address='Calle 30 # 17-109, Manga, Cartagena',content='2 pizzas y 1 gaseosa',value=40000,fee=5000,payment='efectivo',bill=50000,courier='Luis')
+jefe.send(t='save',order=o); jefe.send(t='save',order=dict(o,client='Pedro',payment='transferencia',address='Av. Pedro de Heredia 45-20'))
+sees('llega el domicilio','Domicilio nuevo'); shot('18_nuevos'); print('avisos:',re.findall(r'android.title=\S+ \(([^)]*)\)',adb('dumpsys notification --noredact'))[:4])
+tap('No aceptar'); time.sleep(1); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[0]); adb("input text 'Muy%slejos'"); hide(); shot('19_motivo'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='no aceptar']; tapn(n[-1]); jefe.until('el rechazo llega con motivo','Muy lejos')
+tap('Aceptar'); jefe.until('la aceptacion llega','asignado'); sees('sigue el paso','Ya lo recogí'); shot('20_aceptado'); tap('Ya lo recogí'); tap('Voy en camino'); tap('Entregado'); sees('confirma','no se puede deshacer'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='entregado']; tapn(n[-1]); jefe.until('entrega registrada','entregado')
+sees('su cuenta','Hoy: 1 entregas'); tap('Historial'); sees('historial del mensajero','Entregado por Luis'); shot('21_historial_mensajero'); tap('Radio'); shot('22_radio_oscura'); crash('mensajero')
+jefe.p.kill(); tap('Domicilios'); sees('avisa que se fue el administrador','Buscando al administrador',45); shot('23_sin_admin'); crash('final')
+print('servicio:',re.findall(r'types=\S+|foregroundServiceType=\S+',adb('dumpsys activity services '+PKG))[:2])
+print('RESULTADO','TODO OK' if not fails else fails); sys.exit(1 if fails else 0)
