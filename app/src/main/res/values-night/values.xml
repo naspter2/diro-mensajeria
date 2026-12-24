@@ -9,6 +9,14 @@
     <color name="talking">#FF8A80</color>
     <color name="offline">#9AA8A1</color>
     <color name="on_state">#08110E</color>
+    <color name="brand">#C9A050</color>
+    <color name="brand_text">#E8EBF7</color>
+    <color name="login_paper">#0E1230</color>
+    <color name="login_card">#1A2150</color>
+    <color name="login_field">#232B60</color>
+    <color name="login_border">#46508C</color>
+    <color name="login_label">#E8EBF7</color>
+    <color name="login_hint">#A6AED0</color>
     <bool name="light_bars">false</bool>
 
     <style name="BaseTheme" parent="android:Theme.Material.NoActionBar" />

@@ -57,7 +57,7 @@ public class MainActivity extends Activity {
     private static final int UNLOCK = 2;
 
     private EditText name, password, code;
-    private RadioGroup role;
+    private boolean asAdmin;
     private Button talk;
     private ViewGroup tabs;
     private WebView map;
@@ -76,13 +76,21 @@ public class MainActivity extends Activity {
         name = findViewById(R.id.name);
         password = findViewById(R.id.password);
         code = findViewById(R.id.code);
-        role = findViewById(R.id.role);
         talk = findViewById(R.id.talk);
         tabs = findViewById(R.id.tabs);
         map = findViewById(R.id.map);
 
-        role.setOnCheckedChangeListener((group, id) -> showLoginRole());
-        showLoginRole();
+        try {
+            asAdmin = RadioService.readTeam(this) != null; // el celular donde se creó el equipo entra como administrador
+        } catch (IOException ignored) { // showLogin() avisa
+            asAdmin = true;
+        }
+        code.setText(niceCode()); // el mensajero solo lo escribe la primera vez
+        findViewById(R.id.switchRole).setOnClickListener(v -> {
+            asAdmin = !asAdmin;
+            showLogin();
+        });
+        showLogin();
         findViewById(R.id.enter).setOnClickListener(v -> logIn());
         findViewById(R.id.forgot).setOnClickListener(v -> resetPassword());
         findViewById(R.id.logout).setOnClickListener(v -> confirm("¿Cerrar la sesión?", isAdmin()
@@ -167,27 +175,26 @@ public class MainActivity extends Activity {
 
     // ---------------------------------------------------------------- Entrada
 
-    private void showLoginRole() {
-        boolean admin = role.getCheckedRadioButtonId() == R.id.roleAdmin;
+    private void showLogin() {
         boolean newTeam = false;
-        if (admin) {
+        if (asAdmin) {
             try {
                 newTeam = RadioService.readTeam(this) == null;
             } catch (IOException e) {
                 toast("No se pudieron leer los datos del equipo");
             }
         }
-        findViewById(R.id.codeRow).setVisibility(admin ? View.GONE : View.VISIBLE);
-        findViewById(R.id.forgot).setVisibility(admin && !newTeam ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.loginHelp)).setText(!admin
-                ? "Pídele al administrador tu usuario, tu contraseña y el código. Mientras tengas la sesión abierta, él verá tu ubicación en el mapa."
-                : newTeam ? "Crea tu usuario. Este celular guardará los mensajeros y los domicilios del equipo."
-                : "Entra con el usuario con el que creaste el equipo en este celular.");
-        ((TextView) findViewById(R.id.enter)).setText(admin && newTeam ? "Crear equipo" : "Entrar");
+        findViewById(R.id.codeRow).setVisibility(asAdmin ? View.GONE : View.VISIBLE);
+        findViewById(R.id.forgot).setVisibility(asAdmin && !newTeam ? View.VISIBLE : View.GONE);
+        ((TextView) findViewById(R.id.loginHelp)).setText(!asAdmin
+                ? "Mientras tengas la sesión abierta, el administrador verá tu ubicación."
+                : newTeam ? "Crea tu usuario. Este celular guardará los datos del equipo." : "Administrador");
+        ((TextView) findViewById(R.id.enter)).setText(asAdmin && newTeam ? "Crear equipo" : "Ingresar al Sistema");
+        ((TextView) findViewById(R.id.switchRole)).setText(asAdmin ? "Soy mensajero" : "Soy el administrador");
     }
 
     private void logIn() {
-        boolean admin = role.getCheckedRadioButtonId() == R.id.roleAdmin;
+        boolean admin = asAdmin;
         String user = text(name);
         String secret = password.getText().toString();
         String typedCode = text(code).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
@@ -310,7 +317,7 @@ public class MainActivity extends Activity {
     private void logOut() {
         stopService(new Intent(this, RadioService.class));
         RadioService.prefs(this).edit().remove("role").apply();
-        showLoginRole();
+        showLogin();
         render();
     }
 
@@ -321,6 +328,10 @@ public class MainActivity extends Activity {
         boolean inside = radio != null && loggedIn();
         findViewById(R.id.login).setVisibility(inside ? View.GONE : View.VISIBLE);
         findViewById(R.id.home).setVisibility(inside ? View.VISIBLE : View.GONE);
+        int paper = getColor(inside ? R.color.paper : R.color.login_paper);
+        findViewById(R.id.root).setBackgroundColor(paper);
+        getWindow().setStatusBarColor(paper); // desde Android 15 no tiene efecto: ahí ya se ve el fondo
+        getWindow().setNavigationBarColor(paper);
         if (!inside) return;
 
         SharedPreferences prefs = RadioService.prefs(this);

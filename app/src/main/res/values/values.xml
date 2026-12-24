@@ -14,6 +14,18 @@
     <color name="offline">#5F6B66</color>
     <color name="on_state">#FFFFFF</color>
     <color name="icon">#0B6B4F</color>
+
+    <!-- Entrada, con la imagen de la marca DIRO -->
+    <color name="brand">#1C2456</color>
+    <color name="brand_text">#1C2456</color>
+    <color name="gold">#C9A050</color>
+    <color name="gold_button">#B08C46</color><!-- el dorado un poco más oscuro, para que se lea el texto blanco -->
+    <color name="login_paper">#F8F9FB</color>
+    <color name="login_card">#FFFFFF</color>
+    <color name="login_field">#F9FAFB</color>
+    <color name="login_border">#D5D9E0</color>
+    <color name="login_label">#374151</color>
+    <color name="login_hint">#6B7280</color>
     <bool name="light_bars">true</bool>
 
     <style name="BaseTheme" parent="android:Theme.Material.Light.NoActionBar" />
@@ -42,6 +54,37 @@
         <item name="android:minHeight">48dp</item>
         <item name="android:maxLines">1</item>
         <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="LoginLabel">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_marginTop">24dp</item>
+        <item name="android:layout_marginBottom">8dp</item>
+        <item name="android:textColor">@color/login_label</item>
+        <item name="android:textSize">16sp</item>
+        <item name="android:textStyle">bold</item>
+    </style>
+
+    <style name="LoginField" parent="android:Widget.Material.EditText">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:minHeight">54dp</item>
+        <item name="android:background">@drawable/login_field</item>
+        <item name="android:paddingStart">18dp</item>
+        <item name="android:paddingEnd">18dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textColor">@color/login_label</item>
+        <item name="android:textColorHint">@color/login_hint</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="LoginLink" parent="android:Widget.Material.Button.Borderless">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/brand_text</item>
+        <item name="android:textSize">16sp</item>
     </style>
 
     <style name="Tab" parent="android:Widget.Material.Button.Borderless">

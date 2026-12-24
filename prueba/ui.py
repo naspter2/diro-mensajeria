@@ -78,7 +78,7 @@ PARTE=sys.argv[1]
 def admin():
   global code
   start(); sees('abre en la entrada','Código del equipo'); shot('01_entrada')
-  tap('Administrador'); sees('ofrece crear equipo','Crear equipo'); typ('name','Jefe'); typ('password','jefe123'); hide(); shot('02_crear_equipo'); tap('Crear equipo')
+  tap('Soy el administrador'); sees('ofrece crear equipo','Crear equipo'); typ('name','Jefe'); typ('password','jefe123'); hide(); shot('02_crear_equipo'); tap('Crear equipo')
   sees('entra como administrador','Jefe · Administrador',30); sees('sin domicilios','No hay domicilios'); crash('entrar'); shot('03_admin_vacio')
   tap('Equipo'); n=sees('muestra el codigo','Código del equipo:'); code=re.search(r'([A-Z0-9]{4}-){2}[A-Z0-9]{4}',n['text'])[0].replace('-','') if n else ''
   tap('Nuevo mensajero'); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[0]); adb("input text 'Luis'"); tapn([x for x in nodes(dump()) if x.get('class')=='android.widget.EditText'][1]); adb("input text 'luis123'"); hide(); shot('04_nuevo_mensajero'); tap('Crear')
@@ -98,17 +98,17 @@ def admin():
   for s in ('recogido','en_camino','entregado'): luis.send(t='advance',id=1,to=s); time.sleep(.5)
   tap('Historial'); sees('historial','Entregado por Luis'); shot('15_historial'); tap('Equipo'); sees('cuenta del mensajero','$5.000'); 
   adb('am force-stop '+PKG); start(); sees('sigue con la sesion abierta','Jefe · Administrador',20); tap('Historial'); sees('datos guardados','Entregado por Luis'); luis.p.kill()
-  tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada','Código del equipo'); crash('salir')
-  tap('Administrador'); tap('Olvidé la contraseña'); time.sleep(1); shot('30_sin_bloqueo'); sees('sin PIN no deja, y no borra nada','Olvidé la contraseña')
+  tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada como administrador','Ingresar al Sistema'); shot('29_entrada_admin'); crash('salir')
+  tap('Olvidé la contraseña'); time.sleep(1); shot('30_sin_bloqueo'); sees('sin PIN no deja, y no borra nada','Olvidé la contraseña')
   print(adb('locksettings set-pin 1234')); tap('Olvidé la contraseña'); time.sleep(3); shot('31_pin'); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); sees('dice el usuario','Usuario: Jefe'); shot('32_nueva')
-  e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'nueva99'"); hide(); tap('Guardar'); typ('password','jefe123'); hide(); tap('Entrar'); time.sleep(3); sees('la vieja ya no sirve','Olvidé la contraseña')
-  typ('password',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(8)]; adb("input text 'nueva99'"); hide(); tap('Entrar'); sees('entra con la nueva','Jefe · Administrador',30); tap('Historial'); sees('todo sigue ahi','Entregado por Luis'); tap('Equipo'); sees('mismo codigo',code[:4]+'-'); shot('33_equipo'); crash('recuperar')
-  tap('Cambiar contraseña'); time.sleep(3); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'otra777'"); hide(); tap('Guardar'); tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); tap('Administrador'); typ('password','otra777'); hide(); tap('Entrar'); sees('cambiada desde adentro','Jefe · Administrador',30); crash('cambiar')
+  e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'nueva99'"); hide(); tap('Guardar'); typ('password','jefe123'); hide(); tap('Ingresar al Sistema'); time.sleep(3); sees('la vieja ya no sirve','Olvidé la contraseña')
+  typ('password',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(8)]; adb("input text 'nueva99'"); hide(); tap('Ingresar al Sistema'); sees('entra con la nueva','Jefe · Administrador',30); tap('Historial'); sees('todo sigue ahi','Entregado por Luis'); tap('Equipo'); sees('mismo codigo',code[:4]+'-'); shot('33_equipo'); crash('recuperar')
+  tap('Cambiar contraseña'); time.sleep(3); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'otra777'"); hide(); tap('Guardar'); tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','otra777'); hide(); tap('Ingresar al Sistema'); sees('cambiada desde adentro','Jefe · Administrador',30); crash('cambiar')
 def mensajero():
   adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); time.sleep(4); print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); threading.Thread(target=lambda:[(sh('adb emu geo fix -75.5144 10.399%d'%(k%9)),time.sleep(3)) for k in range(60)],daemon=True).start()
   CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')
-  start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Entrar'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
-  tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Entrar'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
+  start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Ingresar al Sistema'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
+  tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Ingresar al Sistema'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
   o=dict(client='Marta Perez',phone='3001234567',address='Calle 30 # 17-109, Manga, Cartagena',content='2 pizzas y 1 gaseosa',value=40000,fee=5000,payment='efectivo',bill=50000,courier='Luis')
   jefe.send(t='save',order=o); jefe.send(t='save',order=dict(o,client='Pedro',payment='transferencia',address='Av. Pedro de Heredia 45-20'))
   sees('llega el domicilio','Domicilio nuevo'); shot('18_nuevos'); print('avisos:',re.findall(r'android.title=\S+ \(([^)]*)\)',adb('dumpsys notification --noredact'))[:4])

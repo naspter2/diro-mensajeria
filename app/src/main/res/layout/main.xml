@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/root"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
@@ -7,71 +8,90 @@
     <ScrollView
         android:id="@+id/login"
         android:layout_width="match_parent"
-        android:layout_height="match_parent">
+        android:layout_height="match_parent"
+        android:clipToPadding="false">
 
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
+            android:clipToPadding="false"
             android:orientation="vertical"
-            android:padding="24dp">
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:accessibilityHeading="true"
-                android:text="@string/app_name"
-                android:textColor="@color/ink"
-                android:textSize="28sp"
-                android:textStyle="bold" />
-
-            <RadioGroup
-                android:id="@+id/role"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="16dp"
-                android:checkedButton="@+id/roleCourier"
-                android:orientation="horizontal">
-
-                <RadioButton android:id="@id/roleCourier" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="24dp" android:text="Mensajero" android:textSize="16sp" />
-                <RadioButton android:id="@+id/roleAdmin" android:layout_width="wrap_content" android:layout_height="48dp" android:text="Administrador" android:textSize="16sp" />
-            </RadioGroup>
-
-            <TextView
-                android:id="@+id/loginHelp"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:textColor="@color/muted"
-                android:textSize="15sp" />
-
-            <TextView style="@style/Label" android:labelFor="@+id/name" android:text="Usuario" />
-            <EditText android:id="@id/name" style="@style/Field" android:inputType="textPersonName|textCapWords" android:maxLength="30" />
-
-            <TextView style="@style/Label" android:labelFor="@+id/password" android:text="Contraseña" />
-            <EditText android:id="@id/password" style="@style/Field" android:inputType="textPassword" android:maxLength="60" />
+            android:paddingHorizontal="24dp"
+            android:paddingTop="56dp"
+            android:paddingBottom="32dp">
 
             <LinearLayout
-                android:id="@+id/codeRow"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:background="@drawable/login_card"
+                android:elevation="12dp"
+                android:orientation="vertical"
+                android:paddingHorizontal="30dp"
+                android:paddingTop="38dp"
+                android:paddingBottom="24dp">
 
-                <TextView style="@style/Label" android:labelFor="@+id/code" android:text="Código del equipo" />
-                <EditText android:id="@id/code" style="@style/Field" android:inputType="textCapCharacters|textNoSuggestions" android:maxLength="20" />
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:fontFamily="sans-serif-black"
+                    android:gravity="center"
+                    android:includeFontPadding="false"
+                    android:letterSpacing="0.06"
+                    android:text="DIRO"
+                    android:textColor="@color/brand_text"
+                    android:textSize="48sp" />
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityHeading="true"
+                    android:gravity="center"
+                    android:letterSpacing="0.28"
+                    android:text="MENSAJERIA"
+                    android:textColor="@color/gold"
+                    android:textSize="15sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/loginHelp"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="16dp"
+                    android:gravity="center"
+                    android:textColor="@color/login_label"
+                    android:textSize="15sp" />
+
+                <TextView style="@style/LoginLabel" android:labelFor="@+id/name" android:text="Usuario" />
+                <EditText android:id="@id/name" style="@style/LoginField" android:hint="Ej: Luis" android:inputType="textPersonName|textCapWords" android:maxLength="30" />
+
+                <TextView style="@style/LoginLabel" android:labelFor="@+id/password" android:text="Contraseña" />
+                <EditText android:id="@id/password" style="@style/LoginField" android:hint="••••••••" android:inputType="textPassword" android:maxLength="60" />
+
+                <LinearLayout
+                    android:id="@+id/codeRow"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical">
+
+                    <TextView style="@style/LoginLabel" android:labelFor="@+id/code" android:text="Código del equipo" />
+                    <EditText android:id="@id/code" style="@style/LoginField" android:hint="Ej: ABCD-EFGH-JKMN" android:inputType="textCapCharacters|textNoSuggestions" android:maxLength="20" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/enter"
+                    android:layout_width="match_parent"
+                    android:layout_height="54dp"
+                    android:layout_marginTop="28dp"
+                    android:background="@drawable/login_button"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="19sp"
+                    android:textStyle="bold" />
+
+                <Button android:id="@+id/forgot" style="@style/LoginLink" android:layout_marginTop="8dp" android:text="Olvidé la contraseña" />
             </LinearLayout>
 
-            <Button android:id="@+id/enter" style="@style/Primary" android:layout_marginTop="32dp" />
-
-            <Button
-                android:id="@+id/forgot"
-                style="@android:style/Widget.Material.Button.Borderless"
-                android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginTop="8dp"
-                android:text="Olvidé la contraseña"
-                android:textAllCaps="false"
-                android:textColor="@color/free"
-                android:textSize="16sp" />
+            <Button android:id="@+id/switchRole" style="@style/LoginLink" android:layout_marginTop="16dp" />
         </LinearLayout>
     </ScrollView>
 
