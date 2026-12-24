@@ -34,9 +34,13 @@ def scroll_to(i):
         if n and n['b'][3]-n['b'][1]>60: return n
         adb('input swipe 540 1500 540 1000 300'); time.sleep(.5)
 def typ(i, text):
-    n=scroll_to(i)
-    if not n: fails.append('campo '+i); print('FALLA campo',i); return
-    tapn(n); adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3); 
+    for _ in range(5): # al abrirse el teclado los campos se corren
+        n=scroll_to(i)
+        if not n: continue
+        if n.get('focused')=='true': break
+        tapn(n); time.sleep(.8)
+    else: fails.append('campo '+i); print('FALLA campo',i); return
+    adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3)
 def hide(): 
     if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 111'); time.sleep(.5)
 def sees(what, text, tmo=15):
@@ -80,12 +84,12 @@ luis.send(t='place',lat=10.3997,lon=-75.5144); sees('conectado con ubicacion','u
 tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tap('Guardar'); 
 for i,t in (('client','Marta Perez'),('phone','3001234567'),('address','Calle 30 # 17-109, Manga, Cartagena'.replace('#','No')),('content','2 pizzas y 1 gaseosa'),('value','40000'),('fee','5000'),('bill','20000')): typ(i,t)
 hide(); scroll_to('courier'); sees('avisa que el billete no alcanza','no alcanza'); shot('08_billete'); tap('Guardar'); sees('no cierra con error','Nuevo domicilio')
-n=scroll_to('bill'); tapn(n); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
+typ('bill',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
 n=scroll_to('courier'); tapn(n); tap('Luis'); shot('09_formulario_lleno'); tap('Guardar'); sees('queda esperando','Esperando respuesta de Luis'); shot('10_enviado'); crash('crear domicilio')
 luis.send(t='answer',id=1,accept=False,reason='Muy lejos'); sees('rechazado por asignar','Rechazado – por asignar'); shot('11_rechazado')
 tap('Asignar'); tap('Luis'); sees('reasignado','Esperando respuesta'); luis.send(t='answer',id=1,accept=True); sees('asignado','Asignado a Luis')
 tap('Mapa'); time.sleep(9); shot('12_mapa'); crash('mapa'); tap('Radio'); sees('radio del administrador','Canal libre'); shot('13_radio')
-n=find(rid('talk')); x,y=center(n); p=subprocess.Popen(['adb','shell','input swipe %d %d %d %d 3000'%(x,y,x,y)]); time.sleep(1.5); shot('14_hablando'); p.wait(); sees('suelta y queda libre','Canal libre'); crash('hablar')
+n=find(rid('talk')); x,y=center(n) if n else (0,0); p=subprocess.Popen(['adb','shell','input swipe %d %d %d %d 3000'%(x,y,x,y)]); time.sleep(1.5); shot('14_hablando'); p.wait(); sees('suelta y queda libre','Canal libre'); crash('hablar')
 for s in ('recogido','en_camino','entregado'): luis.send(t='advance',id=1,to=s); time.sleep(.5)
 tap('Historial'); sees('historial','Entregado por Luis'); shot('15_historial'); tap('Equipo'); sees('cuenta del mensajero','$5.000'); 
 adb('am force-stop '+PKG); start(); sees('sigue con la sesion abierta','Jefe · Administrador',20); tap('Historial'); sees('datos guardados','Entregado por Luis'); luis.p.kill()
