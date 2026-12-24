@@ -6,6 +6,8 @@ def adb(c): return sh('adb shell '+json.dumps(c))
 def dump():
     for _ in range(6):
         adb('uiautomator dump /sdcard/u.xml'); x=sh('adb exec-out cat /sdcard/u.xml')
+        w=re.search(r'text="Wait"[^>]*bounds="\[(\d+),(\d+)\]\[(\d+),(\d+)\]"',x)
+        if w and 'responding' in x: a=list(map(int,w.groups())); adb('input tap %d %d'%((a[0]+a[2])//2,(a[1]+a[3])//2)); time.sleep(1); continue # el inicio del emulador se trabo, no la app
         if '<node' in x: return x
         time.sleep(1)
     return ''
@@ -86,7 +88,7 @@ class Host:
             time.sleep(.2)
         fails.append(what); print('FALLA ',what,s.log[-3:])
 apk=glob.glob('app/build/outputs/apk/debug/*.apk')[0]; print(sh('adb install -r -g '+apk,180))
-adb('dumpsys deviceidle whitelist +'+PKG); adb('settings put secure show_ime_with_hard_keyboard 0'); sh('adb logcat -c')
+adb('dumpsys deviceidle whitelist +'+PKG); adb('settings put secure show_ime_with_hard_keyboard 0'); adb('settings put global hide_error_dialogs 1'); sh('adb logcat -c')
 start=lambda: (adb('am start -W -n '+PKG+'/.MainActivity'), time.sleep(2))
 PARTE=sys.argv[1]
 def admin():
