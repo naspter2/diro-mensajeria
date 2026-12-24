@@ -261,7 +261,7 @@ public class RadioService extends Service {
         String name = prefs.getString("name", "");
         if (address.isEmpty()) {
             broadcastLock.acquire(); // sin esto Android descarta los saludos de los demás
-            socket = new WifiSocket(name, isAdmin(), Crypto.key(prefs.getString("teamKey", "")), this::openWifi, listener,
+            socket = new WifiSocket(name, server != null, Crypto.key(prefs.getString("teamKey", "")), this::openWifi, listener,
                     admin -> {
                         adminAt = SystemClock.elapsedRealtime();
                         if (client != null) client.adminAt(admin);
@@ -279,16 +279,21 @@ public class RadioService extends Service {
         SharedPreferences prefs = prefs(this);
         String name = prefs.getString("name", "");
         try {
+            // El celular donde se creó el equipo atiende a todos, aunque aquí se haya entrado como mensajero.
+            String team = readTeam(this);
+            JSONObject saved = team == null ? null : new JSONObject(team);
+            if (saved != null && saved.getString("code").equals(prefs.getString("code", ""))) {
+                server = new DispatchServer(new Dispatch(team, this::saveTeam), saved.getString("admin"),
+                        Crypto.key(prefs.getString("teamKey", "")), () -> main.post(this::refreshAdmin));
+            }
             if (isAdmin()) {
                 linked = true;
-                server = new DispatchServer(new Dispatch(readTeam(this), this::saveTeam), name,
-                        Crypto.key(prefs.getString("teamKey", "")), () -> main.post(this::refreshAdmin));
                 refreshAdmin();
             } else {
                 client = new DispatchClient(name, Crypto.key(prefs.getString("userKey", "")),
                         Crypto.key(prefs.getString("teamKey", "")), this::openTcp, dispatchListener);
                 watchPlace();
-                refreshSearch();
+                main.postDelayed(this::refreshSearch, 300); // da tiempo a que abra el servidor de este mismo celular
             }
         } catch (IOException | JSONException e) {
             Toast.makeText(this, "No se pudieron leer los datos del equipo", Toast.LENGTH_LONG).show();
@@ -297,6 +302,7 @@ public class RadioService extends Service {
 
     /** Mientras no aparece el administrador, el motivo puede cambiar sin que llegue ningún mensaje. */
     private void refreshSearch() {
+        if (!linked && server != null) client.adminAt(InetAddress.getLoopbackAddress());
         if (!linked) onChange.run();
         main.postDelayed(this::refreshSearch, SEARCH_MS);
     }
@@ -322,7 +328,7 @@ public class RadioService extends Service {
     }
 
     private void refreshAdmin() {
-        if (server == null) return;
+        if (server == null || !isAdmin()) return;
         try {
             show(server.state());
         } catch (JSONException e) {
@@ -354,7 +360,6 @@ public class RadioService extends Service {
             main.post(() -> {
                 String type = message.optString("t");
                 if (type.equals("state")) show(message);
-                if (type.equals("replaced")) closeSession("Tu usuario entró en otro celular");
                 if (type.equals("error")) Toast.makeText(RadioService.this, message.optString("text"), Toast.LENGTH_LONG).show();
             });
         }
@@ -392,7 +397,7 @@ public class RadioService extends Service {
 
     /** Pide un cambio sobre usuarios o domicilios. Devuelve el motivo si no se puede. */
     String act(JSONObject action) {
-        if (server != null) return server.act(action);
+        if (isAdmin()) return server == null ? "No se pudieron leer los datos del equipo" : server.act(action);
         if (client == null || !linked) return "Sin conexión con el administrador";
         client.send(action);
         return null; // si el administrador no lo admite, llega como mensaje "error"
@@ -467,7 +472,7 @@ public class RadioService extends Service {
 
     private Socket openTcp() throws IOException {
         Socket tcp = new Socket();
-        Network wifi = wifi();
+        Network wifi = server != null ? null : wifi(); // hacia este mismo celular no se pasa por el WiFi
         if (wifi != null) wifi.bindSocket(tcp);
         return tcp;
     }

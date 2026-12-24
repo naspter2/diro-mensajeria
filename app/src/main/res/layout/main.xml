@@ -37,11 +37,11 @@
                 <TextView
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:fontFamily="sans-serif-black"
                     android:gravity="center"
                     android:includeFontPadding="false"
                     android:letterSpacing="0.06"
                     android:text="DIRO"
+                    android:textStyle="bold"
                     android:textColor="@color/brand_text"
                     android:textSize="48sp" />
 

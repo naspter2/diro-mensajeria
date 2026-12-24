@@ -296,14 +296,8 @@ public class MainActivity extends Activity {
 
     private String saveSession(boolean admin, String user, String secret, String typedCode) {
         try {
-            String team = RadioService.readTeam(this);
+            String team = admin ? RadioService.readTeam(this) : null;
             JSONObject saved = team == null ? null : new JSONObject(team);
-            if (!admin) {
-                if (saved != null && saved.getString("code").equals(typedCode)) {
-                    return "Este es el celular del administrador. Déjalo con esa sesión y entra como mensajero desde otro celular.";
-                }
-                saved = null;
-            }
             String teamCode = !admin ? typedCode : saved == null ? Crypto.randomCode() : saved.getString("code");
             String userKey = Crypto.userKey(user, secret, teamCode);
             if (saved != null) {
