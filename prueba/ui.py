@@ -35,11 +35,11 @@ def scroll_to(i):
         adb('input swipe 540 1500 540 1000 300'); time.sleep(.5)
 def typ(i, text):
     for _ in range(5): # al abrirse el teclado los campos se corren
-        n=scroll_to(i)
+        hide(); n=scroll_to(i)
         if not n: continue
         if n.get('focused')=='true': break
         tapn(n); time.sleep(.8)
-    else: fails.append('campo '+i); print('FALLA campo',i); return
+    else: fails.append('campo '+i); print('FALLA campo',i); shot('falla_campo_'+i); return
     adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3)
 def hide(): 
     if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 111'); time.sleep(.5)
@@ -81,7 +81,7 @@ tap('Nuevo mensajero'); e=[x for x in nodes(dump()) if x.get('class')=='android.
 sees('da los datos para entrar','luis123'); shot('05_datos'); tap('Cerrar'); sees('mensajero en la lista','Desconectado')
 sh('adb forward tcp:47475 tcp:47475'); luis=Host('courier',code,'Luis','luis123'); luis.until('mensajero entra','STATE' if False else 'MSG',30)
 luis.send(t='place',lat=10.3997,lon=-75.5144); sees('conectado con ubicacion','ubicación de'); shot('06_equipo')
-tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tap('Guardar'); 
+tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tapn(find(rid('address'))); time.sleep(1.5); shot('07b_teclado'); tap('Guardar'); 
 for i,t in (('client','Marta Perez'),('phone','3001234567'),('address','Calle 30 # 17-109, Manga, Cartagena'.replace('#','No')),('content','2 pizzas y 1 gaseosa'),('value','40000'),('fee','5000'),('bill','20000')): typ(i,t)
 hide(); scroll_to('courier'); sees('avisa que el billete no alcanza','no alcanza'); shot('08_billete'); tap('Guardar'); sees('no cierra con error','Nuevo domicilio')
 typ('bill',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
@@ -95,7 +95,7 @@ tap('Historial'); sees('historial','Entregado por Luis'); shot('15_historial'); 
 adb('am force-stop '+PKG); start(); sees('sigue con la sesion abierta','Jefe · Administrador',20); tap('Historial'); sees('datos guardados','Entregado por Luis'); luis.p.kill()
 tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada','Código del equipo'); crash('salir')
 # ---------- mensajero, en modo oscuro
-adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); print(sh('adb emu redir add udp:47476:47474')); sh('adb emu geo fix -75.5144 10.3997')
+adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); time.sleep(4); print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); sh('adb emu geo fix -75.5144 10.3997')
 CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')
 start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Entrar'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
 tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Entrar'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
