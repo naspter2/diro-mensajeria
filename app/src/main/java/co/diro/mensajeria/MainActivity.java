@@ -24,6 +24,7 @@ import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowManager;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -724,6 +725,7 @@ public class MainActivity extends Activity {
     private void form(String title, View content, String action, Submit submit) {
         AlertDialog dialog = new AlertDialog.Builder(this).setTitle(title).setView(content).setCancelable(false)
                 .setPositiveButton(action, null).setNegativeButton("Cancelar", null).show();
+        dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE); // que el teclado no tape campos
         // Con el botón normal el formulario se cerraría aunque haya un error y se perdería lo escrito.
         dialog.getButton(DialogInterface.BUTTON_POSITIVE).setOnClickListener(v -> {
             String error = submit.run();

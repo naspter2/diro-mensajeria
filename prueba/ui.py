@@ -37,14 +37,14 @@ def typ(i, text):
     for _ in range(5): # al abrirse el teclado los campos se corren: se comprueba antes de escribir
         n=scroll_to(i)
         if n:
-            if n.get('focused')!='true': tapn(n); time.sleep(.8)
+            if n.get('focused')!='true': hide(); n=scroll_to(i) or n; tapn(n); time.sleep(.8)
             n=next((n for n in nodes(dump()) if rid(i)(n)),None)
             if n and n.get('focused')=='true': break
         hide()
     else: fails.append('campo '+i); print('FALLA campo',i); shot('falla_campo_'+i); return
     adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3)
 def hide(): 
-    if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 111'); time.sleep(.5)
+    if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 4'); time.sleep(.8)
 def sees(what, text, tmo=15):
     n=find(lambda n: text.lower() in n.get('text','').replace('&#10;',' ').lower(), tmo); print(('ok     ' if n else 'FALLA  ')+what)
     if not n: fails.append(what); print('   en pantalla:',[k['text'] for k in nodes(dump()) if k.get('text')])
@@ -86,7 +86,7 @@ def admin():
   e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'luis999'"); hide(); tap('Guardar'); sees('muestra la clave nueva','luis999'); tap('Cerrar')
   sh('adb forward tcp:47475 tcp:47475'); luis=Host('courier',code,'Luis','luis999'); luis.until('mensajero entra','STATE' if False else 'MSG',30)
   luis.send(t='place',lat=10.3997,lon=-75.5144); sees('conectado con ubicacion','ubicación de'); shot('06_equipo')
-  tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tapn(find(rid('address'))); time.sleep(1.5); shot('07b_teclado'); tap('Guardar'); 
+  tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tapn(find(rid('address'))); time.sleep(1.5); shot('07b_teclado'); typ('bill',''); time.sleep(1); shot('07c_teclado_abajo'); hide(); tap('Guardar'); 
   for i,t in (('client','Marta Perez'),('phone','3001234567'),('address','Calle 30 # 17-109, Manga, Cartagena'.replace('#','No')),('content','2 pizzas y 1 gaseosa'),('value','40000'),('fee','5000'),('bill','20000')): typ(i,t)
   hide(); scroll_to('courier'); sees('avisa que el billete no alcanza','no alcanza'); shot('08_billete'); tap('Guardar'); sees('no cierra con error','Nuevo domicilio')
   typ('bill',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
@@ -105,7 +105,7 @@ def admin():
   typ('password',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(8)]; adb("input text 'nueva99'"); hide(); tap('Ingresar al Sistema'); sees('entra con la nueva','Jefe · Administrador',30); tap('Historial'); sees('todo sigue ahi','Entregado por Luis'); tap('Equipo'); sees('mismo codigo',code[:4]+'-'); shot('33_equipo'); crash('recuperar')
   tap('Cambiar contraseña'); time.sleep(3); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'otra777'"); hide(); tap('Guardar'); tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','otra777'); hide(); tap('Ingresar al Sistema'); sees('cambiada desde adentro','Jefe · Administrador',30); crash('cambiar')
 def mensajero():
-  adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); time.sleep(4); print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); threading.Thread(target=lambda:[(sh('adb emu geo fix -75.5144 10.399%d'%(k%9)),time.sleep(3)) for k in range(60)],daemon=True).start()
+  adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); adb('svc data enable'); [time.sleep(2) for _ in range(30) if 'eth0' not in adb('ip -4 addr')]; print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); threading.Thread(target=lambda:[(sh('adb emu geo fix -75.5144 10.399%d'%(k%9)),time.sleep(3)) for k in range(60)],daemon=True).start()
   CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')
   start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Ingresar al Sistema'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
   tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Ingresar al Sistema'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
@@ -115,7 +115,7 @@ def mensajero():
   tap('No aceptar'); time.sleep(1); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[0]); adb("input text 'Muy%slejos'"); hide(); shot('19_motivo'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='no aceptar']; tapn(n[-1]); jefe.until('el rechazo llega con motivo','Muy lejos')
   tap('Aceptar'); jefe.until('la aceptacion llega','asignado'); sees('sigue el paso','Ya lo recogí'); shot('20_aceptado'); tap('Ya lo recogí'); tap('Voy en camino'); tap('Entregado'); sees('confirma','no se puede deshacer'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='entregado']; tapn(n[-1]); jefe.until('entrega registrada','entregado')
   sees('su cuenta','Hoy: 1 entregas'); tap('Historial'); sees('historial del mensajero','Entregado por Luis'); shot('21_historial_mensajero'); tap('Radio'); shot('22_radio_oscura'); crash('mensajero')
-  jefe.p.kill(); tap('Domicilios'); sees('avisa que se fue el administrador','Buscando al administrador',45); shot('23_sin_admin'); crash('final')
+  jefe.p.kill(); tap('Domicilios'); sees('avisa que se fue el administrador','No se ve al administrador',45); shot('23_sin_admin'); crash('final')
 (admin if PARTE=='admin' else mensajero)()
 print('servicio:',re.findall(r'types=\S+|foregroundServiceType=\S+',adb('dumpsys activity services '+PKG))[:2])
 print('RESULTADO','TODO OK' if not fails else fails); sys.exit(1 if fails else 0)

@@ -376,12 +376,9 @@ public class RadioService extends Service {
     private void watchPlace() {
         if (!sharesPlace()) return;
         LocationManager places = getSystemService(LocationManager.class);
-        List<String> available = places.getAllProviders();
-        String[] providers = available.contains(LocationManager.FUSED_PROVIDER)
-                ? new String[]{LocationManager.FUSED_PROVIDER}
-                : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER};
-        for (String provider : providers) {
-            if (available.contains(provider)) places.requestLocationUpdates(provider, PLACE_MS, 0, placeListener, Looper.getMainLooper());
+        // El proveedor "fused" ahorra batería sin encender el GPS, y en la calle el punto quedaría lejos.
+        for (String provider : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER}) {
+            if (places.getAllProviders().contains(provider)) places.requestLocationUpdates(provider, PLACE_MS, 0, placeListener, Looper.getMainLooper());
         }
     }
 
