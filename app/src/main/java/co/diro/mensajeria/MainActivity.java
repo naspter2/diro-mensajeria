@@ -280,7 +280,7 @@ public class MainActivity extends Activity {
         TextView banner = findViewById(R.id.banner);
         String problem = !radio.online ? radio.status
                 : radio.denied ? "Usuario o contraseña incorrectos. Sal y vuelve a entrar."
-                : !radio.linked ? "Buscando al administrador en este WiFi…" : "";
+                : !radio.linked ? "Buscando al administrador… Revisa que él tenga la app abierta en este mismo WiFi y que el código del equipo esté bien escrito." : "";
         banner.setText(problem);
         banner.setVisibility(problem.isEmpty() ? View.GONE : View.VISIBLE);
 
