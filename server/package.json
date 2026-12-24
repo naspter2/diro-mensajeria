@@ -1,0 +1,15 @@
+{
+  "name": "diro-mensajeria-server",
+  "private": true,
+  "main": "server.js",
+  "engines": {
+    "node": "22.x"
+  },
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  }
+}

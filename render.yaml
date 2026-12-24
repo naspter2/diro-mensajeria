@@ -1,0 +1,12 @@
+services:
+  - type: web
+    name: diro-mensajeria
+    runtime: node
+    plan: free
+    rootDir: server
+    buildCommand: npm ci
+    startCommand: npm start
+    healthCheckPath: /
+    envVars:
+      - key: TEAM_KEY # Render la pide al crear el servicio
+        sync: false
