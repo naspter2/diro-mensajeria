@@ -48,12 +48,11 @@ final class Dispatch {
                 .put("couriers", new JSONArray()).put("orders", new JSONArray()).toString();
     }
 
-    /** Nombre y llave del mensajero, o null si no existe. */
-    synchronized String[] courier(String name) throws JSONException {
+    /** Copia de los datos del mensajero (name, key, password), o null si no existe. */
+    synchronized JSONObject courier(String name) throws JSONException {
         int i = courierIndex(name);
         if (i < 0) return null;
-        JSONObject courier = data.getJSONArray("couriers").getJSONObject(i);
-        return new String[]{courier.getString("name"), courier.getString("key")};
+        return new JSONObject(data.getJSONArray("couriers").getJSONObject(i).toString());
     }
 
     /** Aplica lo que pide un usuario según su rol. Devuelve el motivo si no se puede, o null si quedó hecho. */
@@ -89,9 +88,18 @@ final class Dispatch {
             case "addCourier": {
                 String name = text(action, "name");
                 String key = action.getString("key");
+                String password = action.getString("password"); // legible a propósito: el administrador debe poder recordársela
                 if (name.isEmpty()) return "Escribe el nombre del mensajero";
                 if (name.equalsIgnoreCase(data.getString("admin")) || courierIndex(name) >= 0) return "Ya existe un usuario con ese nombre";
-                data.getJSONArray("couriers").put(new JSONObject().put("name", name).put("key", key));
+                data.getJSONArray("couriers").put(new JSONObject().put("name", name).put("key", key).put("password", password));
+                return null;
+            }
+            case "courierPassword": {
+                int i = courierIndex(action.getString("name"));
+                if (i < 0) return "Ese mensajero ya no existe";
+                String key = action.getString("key");
+                String password = action.getString("password");
+                data.getJSONArray("couriers").getJSONObject(i).put("key", key).put("password", password);
                 return null;
             }
             case "password":

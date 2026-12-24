@@ -514,6 +514,7 @@ public class MainActivity extends Activity {
         card.label = (online ? "Conectado" : "Desconectado") + (place == null ? " · sin ubicación" : " · ubicación de " + when(place.optLong("at")));
         card.title = who;
         card.body = account(state, who);
+        card.add("Ver clave", true, () -> showAccess(who, courier.optString("password")));
         card.add("Eliminar", true, () -> confirm("¿Eliminar a " + who + "?",
                 "No podrá entrar y sus domicilios sin entregar quedan por asignar. Lo que ya entregó sigue en el historial.",
                 "Eliminar", () -> act("removeCourier", "name", who)));
@@ -636,22 +637,45 @@ public class MainActivity extends Activity {
             if (key.length() < MIN_PASSWORD) return "La contraseña tiene al menos " + MIN_PASSWORD + " caracteres";
             String error;
             try {
-                error = send(new JSONObject().put("t", "addCourier").put("name", who)
+                error = send(new JSONObject().put("t", "addCourier").put("name", who).put("password", key)
                         .put("key", Crypto.userKey(who, key, RadioService.prefs(this).getString("code", ""))));
             } catch (JSONException | GeneralSecurityException e) {
                 throw new IllegalStateException(e);
             }
-            if (error == null) shareAccess(who, key);
+            if (error == null) showAccess(who, key);
             return error;
         });
     }
 
-    private void shareAccess(String who, String key) {
-        String access = "DIRO Mensajeria\nUsuario: " + who + "\nContraseña: " + key + "\nCódigo del equipo: " + niceCode();
-        new AlertDialog.Builder(this).setTitle("Datos para entrar").setMessage(access + "\n\nLa contraseña no se vuelve a mostrar.")
-                .setPositiveButton("Compartir", (dialog, w) -> startActivity(Intent.createChooser(
-                        new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, access), null)))
-                .setNegativeButton("Cerrar", null).show();
+    private void showAccess(String who, String secret) {
+        AlertDialog.Builder dialog = new AlertDialog.Builder(this).setTitle("Datos para entrar")
+                .setNeutralButton("Cambiar clave", (d, w) -> changeCourierPassword(who)).setNegativeButton("Cerrar", null);
+        if (secret.isEmpty()) { // mensajeros creados antes de la 2.0.2
+            dialog.setMessage("La contraseña de " + who + " no quedó guardada en la versión anterior. Ponle una nueva para poder verla.");
+        } else {
+            String access = "DIRO Mensajeria\nUsuario: " + who + "\nContraseña: " + secret + "\nCódigo del equipo: " + niceCode();
+            dialog.setMessage(access).setPositiveButton("Compartir", (d, w) -> startActivity(Intent.createChooser(
+                    new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, access), null)));
+        }
+        dialog.show();
+    }
+
+    private void changeCourierPassword(String who) {
+        LinearLayout fields = fields();
+        EditText secret = field(fields, "Contraseña nueva, mínimo " + MIN_PASSWORD, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);
+        form("Contraseña de " + who, fields, "Guardar", () -> {
+            String typed = secret.getText().toString();
+            if (typed.length() < MIN_PASSWORD) return "La contraseña tiene al menos " + MIN_PASSWORD + " caracteres";
+            String error;
+            try {
+                error = send(new JSONObject().put("t", "courierPassword").put("name", who).put("password", typed)
+                        .put("key", Crypto.userKey(who, typed, RadioService.prefs(this).getString("code", ""))));
+            } catch (JSONException | GeneralSecurityException e) {
+                throw new IllegalStateException(e);
+            }
+            if (error == null) showAccess(who, typed);
+            return error;
+        });
     }
 
     private List<String> courierNames() {

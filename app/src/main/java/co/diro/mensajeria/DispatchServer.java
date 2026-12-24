@@ -28,11 +28,13 @@ final class DispatchServer implements Closeable {
 
     private static final class Client {
         final SealedStream stream;
+        final String key;
         final ThreadPoolExecutor out = new ThreadPoolExecutor(1, 1, 0, TimeUnit.SECONDS,
                 new LinkedBlockingQueue<>(), new ThreadPoolExecutor.DiscardPolicy());
 
-        Client(SealedStream stream) {
+        Client(SealedStream stream, String key) {
             this.stream = stream;
+            this.key = key;
         }
 
         void send(JSONObject message) {
@@ -105,17 +107,17 @@ final class DispatchServer implements Closeable {
             String challenge = UUID.randomUUID().toString();
             stream.write(challenge);
             JSONObject hello = new JSONObject(stream.read(MAX_ACTION));
-            String[] courier = dispatch.courier(hello.getString("user"));
+            JSONObject courier = dispatch.courier(hello.getString("user"));
             byte[] proof = Base64.getDecoder().decode(hello.getString("proof"));
-            byte[] answer = courier == null ? null : Crypto.decrypt(Crypto.key(courier[1]), proof, proof.length);
+            byte[] answer = courier == null ? null : Crypto.decrypt(Crypto.key(courier.getString("key")), proof, proof.length);
             if (answer == null || !challenge.equals(new String(answer, StandardCharsets.UTF_8))) {
                 stream.write("no");
                 return;
             }
             stream.write("ok");
-            stream.use(Crypto.key(courier[1]));
-            name = courier[0];
-            client = new Client(stream);
+            stream.use(Crypto.key(courier.getString("key")));
+            name = courier.getString("name");
+            client = new Client(stream, courier.getString("key"));
             Client previous = clients.put(name, client);
             if (previous != null) previous.close();
             client.send(dispatch.stateFor(name));
@@ -158,7 +160,9 @@ final class DispatchServer implements Closeable {
     private void sendStates() {
         for (Map.Entry<String, Client> entry : clients.entrySet()) {
             try {
-                if (dispatch.courier(entry.getKey()) == null) entry.getValue().close();
+                JSONObject courier = dispatch.courier(entry.getKey());
+                // Eliminado o con otra contraseña: debe volver a entrar.
+                if (courier == null || !courier.getString("key").equals(entry.getValue().key)) entry.getValue().close();
                 else entry.getValue().send(dispatch.stateFor(entry.getKey()));
             } catch (JSONException e) {
                 throw new IllegalStateException(e);
@@ -174,6 +178,8 @@ final class DispatchServer implements Closeable {
         for (int i = 0; names != null && i < names.length(); i++) {
             String name = names.getString(i);
             JSONObject courier = new JSONObject().put("name", name).put("online", clients.containsKey(name));
+            JSONObject saved = dispatch.courier(name);
+            if (saved != null) courier.put("password", saved.optString("password"));
             if (places.containsKey(name)) courier.put("place", places.get(name));
             couriers.put(courier);
         }

@@ -23,7 +23,7 @@ public class Host {
             Dispatch dispatch = new Dispatch(Dispatch.newTeam(code, "Jefe", "x"), t -> { });
             DispatchServer[] s = new DispatchServer[1];
             s[0] = new DispatchServer(dispatch, "Jefe", team, () -> { try { if (s[0] != null) System.out.println("STATE " + s[0].state()); } catch (Exception e) { } });
-            s[0].act(new JSONObject().put("t", "addCourier").put("name", a[2]).put("key", Crypto.userKey(a[2], a[3], code)));
+            s[0].act(new JSONObject().put("t", "addCourier").put("name", a[2]).put("password", a[3]).put("key", Crypto.userKey(a[2], a[3], code)));
             new Thread(() -> {
                 try (DatagramSocket udp = new DatagramSocket()) {
                     byte[] name = "AJefe".getBytes();

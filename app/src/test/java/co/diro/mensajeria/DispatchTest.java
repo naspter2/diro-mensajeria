@@ -17,8 +17,8 @@ public class DispatchTest {
     @Before
     public void equipo() throws Exception {
         dispatch = new Dispatch(Dispatch.newTeam("CODIGO", "Jefe", "k"), text -> saved = text);
-        assertNull(jefe("addCourier").apply("name", "Luis", "key", "k1"));
-        assertNull(jefe("addCourier").apply("name", "Ana", "key", "k2"));
+        assertNull(jefe("addCourier").apply("name", "Luis", "key", "k1", "password", "luis123"));
+        assertNull(jefe("addCourier").apply("name", "Ana", "key", "k2", "password", "ana1234"));
     }
 
     private interface Act {
@@ -101,6 +101,18 @@ public class DispatchTest {
     }
 
     @Test
+    public void soloElAdministradorVeYCambiaLaClaveDelMensajero() throws Exception {
+        jefe("save").apply("order", order("Luis"));
+        assertEquals("luis123", dispatch.courier("luis").getString("password"));
+        assertFalse(dispatch.stateFor("Luis").toString().contains("luis123"));
+        assertFalse(dispatch.stateFor("Ana").toString().contains("luis123"));
+        assertNotNull(as("Luis", "courierPassword").apply("id", 1, "name", "Luis", "key", "k9", "password", "otra123"));
+        assertNull(jefe("courierPassword").apply("name", "Luis", "key", "k9", "password", "otra123"));
+        assertEquals("k9 otra123", dispatch.courier("Luis").getString("key") + " " + dispatch.courier("Luis").getString("password"));
+        assertEquals(1, count("Luis", "orders"));
+    }
+
+    @Test
     public void validaDatosYPermisos() throws Exception {
         assertNotNull(jefe("save").apply("order", order("Luis").put("client", " ")));
         assertNotNull(jefe("save").apply("order", order("Luis").put("bill", 20000)));
@@ -108,11 +120,11 @@ public class DispatchTest {
         assertNotNull(jefe("save").apply("order", order("Nadie")));
         assertNull(jefe("save").apply("order", order("").put("payment", "transferencia").put("bill", 1)));
         assertEquals(0, first("Jefe", "orders").getInt("bill"));
-        assertNotNull(jefe("addCourier").apply("name", "luis", "key", "x"));
-        assertNotNull(jefe("addCourier").apply("name", "jefe", "key", "x"));
+        assertNotNull(jefe("addCourier").apply("name", "luis", "key", "x", "password", "p"));
+        assertNotNull(jefe("addCourier").apply("name", "jefe", "key", "x", "password", "p"));
         assertNotNull(as("Luis", "save").apply("id", 1, "order", order("Luis")));
         assertNotNull(as("Luis", "delete").apply("id", 1));
-        assertNotNull(as("Luis", "addCourier").apply("name", "Otro", "key", "x"));
+        assertNotNull(as("Luis", "addCourier").apply("name", "Otro", "key", "x", "password", "p"));
         assertEquals(1, count("Jefe", "orders"));
 
         assertNull(jefe("save").apply("order", order("Luis").put("id", 1).put("client", "Rosa"))); // editar y asignar
