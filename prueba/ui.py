@@ -86,7 +86,7 @@ def admin():
   e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'luis999'"); hide(); tap('Guardar'); sees('muestra la clave nueva','luis999'); tap('Cerrar')
   sh('adb forward tcp:47475 tcp:47475'); luis=Host('courier',code,'Luis','luis999'); luis.until('mensajero entra','STATE' if False else 'MSG',30)
   luis.send(t='place',lat=10.3997,lon=-75.5144); sees('conectado con ubicacion','ubicación de'); shot('06_equipo')
-  tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tapn(find(rid('address'))); time.sleep(1.5); shot('07b_teclado'); typ('bill',''); time.sleep(1); shot('07c_teclado_abajo'); hide(); tap('Guardar'); 
+  tap('Domicilios'); tap('Nuevo domicilio'); time.sleep(1); shot('07_formulario'); tapn(find(rid('address'))); time.sleep(1.5); shot('07b_teclado'); typ('bill',''); time.sleep(1); shot('07c_teclado_abajo'); hide(); [adb('input swipe 540 900 540 1700 300') for _ in range(3)]; tap('Guardar'); 
   for i,t in (('client','Marta Perez'),('phone','3001234567'),('address','Calle 30 # 17-109, Manga, Cartagena'.replace('#','No')),('content','2 pizzas y 1 gaseosa'),('value','40000'),('fee','5000'),('bill','20000')): typ(i,t)
   hide(); scroll_to('courier'); sees('avisa que el billete no alcanza','no alcanza'); shot('08_billete'); tap('Guardar'); sees('no cierra con error','Nuevo domicilio')
   typ('bill',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(5)]; adb("input text '50000'"); hide(); sees('calcula el cambio','5.000')
