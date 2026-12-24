@@ -39,7 +39,7 @@ aapt2 compile --dir app/src/main/res -o $O/res.zip
 aapt2 link -I $T/android.jar --manifest $O/AndroidManifest.xml --java $O/gen \
   --min-sdk-version "$MIN" --target-sdk-version "$(de_gradle targetSdk)" \
   --version-code "$(de_gradle versionCode)" --version-name "$(de_gradle versionName)" \
-  -o $O/app.apk $O/res.zip
+  -A app/src/main/assets -o $O/app.apk $O/res.zip
 
 echo "2/4 Java"
 find app/src/main/java $O/gen -name '*.java' > $O/fuentes.txt

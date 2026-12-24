@@ -1,10 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">DIRO Mensajeria</string>
-    <!-- Dirección que aparece ya escrita en la app, p. ej. diro-mensajeria.onrender.com -->
+    <!-- Vacía: la app funciona por WiFi, sin servidor. -->
     <string name="default_server"></string>
 
     <color name="paper">#F3F5F1</color>
+    <color name="card">#FFFFFF</color>
     <color name="ink">#14211D</color>
     <color name="muted">#55635D</color>
     <color name="free">#0B6B4F</color>
@@ -41,5 +42,36 @@
         <item name="android:minHeight">48dp</item>
         <item name="android:maxLines">1</item>
         <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="Tab" parent="android:Widget.Material.Button.Borderless">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">13sp</item>
+    </style>
+
+    <style name="Primary" parent="android:Widget.Material.Button">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">56dp</item>
+        <item name="android:backgroundTint">@color/free</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/on_state</item>
+        <item name="android:textSize">18sp</item>
+    </style>
+
+    <style name="CardButton" parent="android:Widget.Material.Button.Borderless">
+        <item name="android:layout_width">0dp</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:layout_weight">1</item>
+        <item name="android:minWidth">0dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textColor">@color/free</item>
+        <item name="android:textSize">16sp</item>
     </style>
 </resources>

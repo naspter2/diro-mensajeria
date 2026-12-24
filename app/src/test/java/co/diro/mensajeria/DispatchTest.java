@@ -1,0 +1,111 @@
+package co.diro.mensajeria;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
+
+import org.json.JSONObject;
+import org.junit.Before;
+import org.junit.Test;
+
+public class DispatchTest {
+    private String saved;
+    private Dispatch dispatch;
+
+    @Before
+    public void equipo() throws Exception {
+        dispatch = new Dispatch(Dispatch.newTeam("CODIGO", "Jefe", "k"), text -> saved = text);
+        assertNull(jefe("addCourier").apply("name", "Luis", "key", "k1"));
+        assertNull(jefe("addCourier").apply("name", "Ana", "key", "k2"));
+    }
+
+    private interface Act {
+        String apply(Object... fields) throws Exception;
+    }
+
+    private Act as(String user, String type) {
+        return fields -> {
+            JSONObject action = new JSONObject().put("t", type);
+            for (int i = 0; i < fields.length; i += 2) action.put((String) fields[i], fields[i + 1]);
+            return dispatch.apply(user, action);
+        };
+    }
+
+    private Act jefe(String type) {
+        return as("Jefe", type);
+    }
+
+    private static JSONObject order(String courier) throws Exception {
+        return new JSONObject().put("client", "Marta").put("phone", "300").put("address", "Calle 1").put("content", "Pizza")
+                .put("value", 40000).put("fee", 5000).put("payment", "efectivo").put("bill", 50000).put("courier", courier);
+    }
+
+    private JSONObject first(String user, String list) throws Exception {
+        return dispatch.stateFor(user).getJSONArray(list).getJSONObject(0);
+    }
+
+    private int count(String user, String list) throws Exception {
+        return dispatch.stateFor(user).getJSONArray(list).length();
+    }
+
+    @Test
+    public void unDomicilioHastaLaEntrega() throws Exception {
+        assertNull(jefe("save").apply("order", order("Luis")));
+        assertEquals(1, count("Luis", "orders"));
+        assertEquals(0, count("Ana", "orders")); // solo lo ve a quien se le asignó
+        assertNotNull(as("Ana", "answer").apply("id", 1, "accept", true));
+        assertNotNull(as("Luis", "advance").apply("id", 1, "to", "recogido")); // primero debe aceptar
+
+        assertNull(as("Luis", "answer").apply("id", 1, "accept", true));
+        assertEquals("asignado", first("Jefe", "orders").getString("status"));
+        assertNotNull(as("Luis", "answer").apply("id", 1, "accept", false));
+        assertNull(as("Luis", "advance").apply("id", 1, "to", "recogido"));
+        assertNotNull(as("Luis", "advance").apply("id", 1, "to", "recogido")); // doble toque
+        assertNull(as("Luis", "advance").apply("id", 1, "to", "en_camino"));
+        assertNull(as("Luis", "advance").apply("id", 1, "to", "entregado"));
+
+        assertEquals(0, count("Luis", "orders"));
+        assertFalse(first("Ana", "history").has("phone"));
+        assertTrue(first("Jefe", "history").has("phone"));
+        assertEquals("[1,5000,1,5000]", dispatch.stateFor("Luis").getJSONObject("accounts").getJSONArray("Luis").toString());
+        assertFalse(dispatch.stateFor("Ana").getJSONObject("accounts").has("Luis"));
+        assertNotNull(jefe("delete").apply("id", 1)); // lo entregado no se borra
+        assertEquals(1, new Dispatch(saved, text -> { }).stateFor("Jefe").getJSONArray("history").length());
+    }
+
+    @Test
+    public void rechazarLoDevuelveAlAdministrador() throws Exception {
+        jefe("save").apply("order", order("Luis"));
+        assertNull(as("Luis", "answer").apply("id", 1, "accept", false, "reason", "Muy lejos"));
+        assertEquals(0, count("Luis", "orders"));
+        JSONObject order = first("Jefe", "orders");
+        assertEquals("rechazado Luis Muy lejos", order.getString("status") + " " + order.getString("rejectedBy") + " " + order.getString("reason"));
+        assertNull(jefe("assign").apply("id", 1, "courier", "Ana"));
+        assertEquals("enviado", first("Ana", "orders").getString("status"));
+        assertFalse(first("Jefe", "orders").has("reason"));
+        assertNull(jefe("removeCourier").apply("name", "Ana"));
+        assertEquals("por_asignar", first("Jefe", "orders").getString("status"));
+    }
+
+    @Test
+    public void validaDatosYPermisos() throws Exception {
+        assertNotNull(jefe("save").apply("order", order("Luis").put("client", " ")));
+        assertNotNull(jefe("save").apply("order", order("Luis").put("bill", 20000)));
+        assertNotNull(jefe("save").apply("order", order("Luis").put("value", -1)));
+        assertNotNull(jefe("save").apply("order", order("Nadie")));
+        assertNull(jefe("save").apply("order", order("").put("payment", "transferencia").put("bill", 1)));
+        assertEquals(0, first("Jefe", "orders").getInt("bill"));
+        assertNotNull(jefe("addCourier").apply("name", "luis", "key", "x"));
+        assertNotNull(jefe("addCourier").apply("name", "jefe", "key", "x"));
+        assertNotNull(as("Luis", "save").apply("id", 1, "order", order("Luis")));
+        assertNotNull(as("Luis", "delete").apply("id", 1));
+        assertNotNull(as("Luis", "addCourier").apply("name", "Otro", "key", "x"));
+        assertEquals(1, count("Jefe", "orders"));
+
+        assertNull(jefe("save").apply("order", order("Luis").put("id", 1).put("client", "Rosa"))); // editar y asignar
+        assertEquals("Rosa enviado", first("Luis", "orders").getString("client") + " " + first("Luis", "orders").getString("status"));
+        assertEquals(1, count("Jefe", "orders"));
+    }
+}

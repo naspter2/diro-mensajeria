@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="utf-8"?>
+<ScrollView xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="wrap_content">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:paddingHorizontal="24dp"
+        android:paddingBottom="16dp">
+
+        <TextView style="@style/Label" android:labelFor="@+id/client" android:text="Nombre del cliente" />
+        <EditText android:id="@id/client" style="@style/Field" android:inputType="textPersonName|textCapWords" android:maxLength="300" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/phone" android:text="Teléfono (opcional)" />
+        <EditText android:id="@id/phone" style="@style/Field" android:inputType="phone" android:maxLength="30" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/address" android:text="Dirección, con barrio y ciudad" />
+        <EditText android:id="@id/address" style="@style/Field" android:inputType="textPostalAddress|textCapSentences" android:maxLength="300" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/content" android:text="Qué contiene" />
+        <EditText android:id="@id/content" style="@style/Field" android:inputType="textCapSentences" android:maxLength="300" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/value" android:text="Valor del pedido, sin el domicilio" />
+        <EditText android:id="@id/value" style="@style/Field" android:inputType="number" android:maxLength="9" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/fee" android:text="Precio del domicilio" />
+        <EditText android:id="@id/fee" style="@style/Field" android:inputType="number" android:maxLength="9" />
+
+        <TextView style="@style/Label" android:text="Cómo paga" />
+        <RadioGroup
+            android:id="@+id/payment"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:checkedButton="@+id/cash"
+            android:orientation="horizontal">
+
+            <RadioButton android:id="@id/cash" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="24dp" android:text="Efectivo" android:textSize="16sp" />
+            <RadioButton android:id="@+id/transfer" android:layout_width="wrap_content" android:layout_height="48dp" android:text="Transferencia" android:textSize="16sp" />
+        </RadioGroup>
+
+        <LinearLayout
+            android:id="@+id/billRow"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:orientation="vertical">
+
+            <TextView style="@style/Label" android:labelFor="@+id/bill" android:text="Con qué billete paga (vacío si es exacto)" />
+            <EditText android:id="@id/bill" style="@style/Field" android:inputType="number" android:maxLength="9" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/total"
+            style="@style/Label"
+            android:textStyle="bold" />
+
+        <TextView style="@style/Label" android:labelFor="@+id/courier" android:text="Mensajero" />
+        <Spinner android:id="@id/courier" android:layout_width="match_parent" android:layout_height="48dp" />
+    </LinearLayout>
+</ScrollView>

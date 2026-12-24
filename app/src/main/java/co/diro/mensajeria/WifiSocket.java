@@ -22,11 +22,8 @@ import java.util.TreeMap;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.function.Consumer;
 
-import javax.crypto.Cipher;
-import javax.crypto.SecretKeyFactory;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.PBEKeySpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import okhttp3.Request;
@@ -37,7 +34,7 @@ import okio.ByteString;
 /**
  * Canal sin servidor: los celulares del mismo WiFi se hablan directo.
  * Da los mismos mensajes que server.js, así RadioService no distingue uno de otro.
- * Todo va cifrado con la clave del equipo y el canal; lo que no se puede descifrar se ignora.
+ * Todo va cifrado con la llave del equipo; lo que no se puede descifrar se ignora.
  */
 final class WifiSocket implements WebSocket {
     static final int PORT = 47474;
@@ -45,12 +42,12 @@ final class WifiSocket implements WebSocket {
     private static final int GONE_MS = 10000;
     private static final int SILENCE_MS = 1000;
     private static final int MAX_PACKET = 1024;
-    private static final int NONCE_BYTES = 12;
     private static final int HEADER_BYTES = 1 + Long.BYTES; // tipo y quién lo manda
     private static final byte HELLO = 'H';
     private static final byte AUDIO = 'A';
     private static final byte END = 'E';
-    private static final SecureRandom RANDOM = new SecureRandom();
+    private static final byte ADMIN = 'A';
+    private static final byte COURIER = 'M';
 
     private static final class Peer {
         String name;
@@ -58,12 +55,14 @@ final class WifiSocket implements WebSocket {
         long seen;
     }
 
-    private final long id = RANDOM.nextLong();
+    private final long id = new SecureRandom().nextLong();
     private final String name;
+    private final boolean admin;
+    private final SecretKeySpec key;
     private final WebSocketListener listener;
+    private final Consumer<InetAddress> onAdmin;
     private final ExecutorService out = Executors.newSingleThreadExecutor(); // Android prohíbe usar la red en el hilo principal
     private final Map<Long, Peer> peers = new TreeMap<>();
-    private volatile SecretKeySpec key;
     private volatile DatagramSocket udp;
     private volatile boolean closed;
     private Long speaker;
@@ -71,15 +70,18 @@ final class WifiSocket implements WebSocket {
     private long nextHello;
     private boolean talking;
 
-    WifiSocket(String name, String channel, String teamKey, Callable<DatagramSocket> open, WebSocketListener listener) {
+    WifiSocket(String name, boolean admin, SecretKeySpec key, Callable<DatagramSocket> open,
+            WebSocketListener listener, Consumer<InetAddress> onAdmin) {
         this.name = name;
+        this.admin = admin;
+        this.key = key;
         this.listener = listener;
-        new Thread(() -> run(channel, teamKey, open), "wifi").start();
+        this.onAdmin = onAdmin;
+        new Thread(() -> run(open), "wifi").start();
     }
 
-    private void run(String channel, String teamKey, Callable<DatagramSocket> open) {
+    private void run(Callable<DatagramSocket> open) {
         try {
-            key = deriveKey(teamKey, channel);
             udp = open.call();
             udp.setSoTimeout(200);
             listener.onOpen(this, null);
@@ -98,7 +100,7 @@ final class WifiSocket implements WebSocket {
                 } catch (SocketTimeoutException e) {
                     continue;
                 }
-                byte[] plain = decrypt(key, packet.getData(), packet.getLength());
+                byte[] plain = Crypto.decrypt(key, packet.getData(), packet.getLength());
                 if (plain != null && plain.length >= HEADER_BYTES) receive(plain, packet.getAddress(), now);
             }
         } catch (Exception e) {
@@ -108,40 +110,14 @@ final class WifiSocket implements WebSocket {
         }
     }
 
-    static SecretKeySpec deriveKey(String teamKey, String channel) throws GeneralSecurityException {
-        PBEKeySpec spec = new PBEKeySpec(teamKey.toCharArray(),
-                ("diro " + channel).getBytes(StandardCharsets.UTF_8), 100_000, 256);
-        return new SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded(), "AES");
-    }
-
-    static byte[] encrypt(SecretKeySpec key, byte[] plain) throws GeneralSecurityException {
-        byte[] nonce = new byte[NONCE_BYTES];
-        RANDOM.nextBytes(nonce);
-        Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-        cipher.init(Cipher.ENCRYPT_MODE, key, new GCMParameterSpec(128, nonce));
-        byte[] sealed = cipher.doFinal(plain);
-        return ByteBuffer.allocate(NONCE_BYTES + sealed.length).put(nonce).put(sealed).array();
-    }
-
-    /** Devuelve null si el paquete es de otro equipo, de otro canal o está alterado. */
-    static byte[] decrypt(SecretKeySpec key, byte[] packet, int length) {
-        if (length <= NONCE_BYTES) return null;
-        try {
-            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
-            cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(128, packet, 0, NONCE_BYTES));
-            return cipher.doFinal(packet, NONCE_BYTES, length - NONCE_BYTES);
-        } catch (GeneralSecurityException e) {
-            return null;
-        }
-    }
-
     private byte[] seal(byte type, byte[] body) throws GeneralSecurityException {
-        return encrypt(key, ByteBuffer.allocate(HEADER_BYTES + body.length).put(type).putLong(id).put(body).array());
+        return Crypto.encrypt(key, ByteBuffer.allocate(HEADER_BYTES + body.length).put(type).putLong(id).put(body).array());
     }
 
     /** El saludo va a toda la red para descubrir gente, y directo a los conocidos porque el WiFi pierde muchas difusiones. */
     private void sayHello() throws IOException, GeneralSecurityException {
-        byte[] body = name.getBytes(StandardCharsets.UTF_8);
+        byte[] utf8 = name.getBytes(StandardCharsets.UTF_8);
+        byte[] body = ByteBuffer.allocate(1 + utf8.length).put(admin ? ADMIN : COURIER).put(utf8).array();
         byte[] packet = seal(HELLO, body);
         boolean sent = false;
         for (NetworkInterface network : Collections.list(NetworkInterface.getNetworkInterfaces())) {
@@ -189,15 +165,16 @@ final class WifiSocket implements WebSocket {
         Peer peer = peers.get(from);
         boolean isNew = peer == null;
         if (isNew) {
-            if (type != HELLO) return;
+            if (type != HELLO || body.length == 0) return;
             peer = new Peer();
-            peer.name = new String(body, StandardCharsets.UTF_8);
+            peer.name = new String(body, 1, body.length - 1, StandardCharsets.UTF_8);
             peers.put(from, peer);
             nextHello = 0; // que me conozca ya, sin esperar el próximo saludo
         }
         peer.address = address;
         peer.seen = now;
         if (isNew) announceUsers();
+        if (type == HELLO && body.length > 0 && body[0] == ADMIN) onAdmin.accept(address);
         if (type == AUDIO) receiveAudio(from, peer, body, now);
         if (type == END && speaker != null && speaker == from) endTurn();
     }

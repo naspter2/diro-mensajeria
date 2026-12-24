@@ -7,8 +7,8 @@ android {
         applicationId = 'co.diro.mensajeria'
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = '1.1'
+        versionCode = 3
+        versionName = '2.0'
     }
     signingConfigs {
         // La llave y su clave solo existen en los secretos de GitHub: este repositorio es público
@@ -29,4 +29,5 @@ android {
 dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303' // el de Android no funciona en pruebas fuera del celular
 }

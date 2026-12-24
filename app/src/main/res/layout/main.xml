@@ -5,7 +5,7 @@
     android:fitsSystemWindows="true">
 
     <ScrollView
-        android:id="@+id/setup"
+        android:id="@+id/login"
         android:layout_width="match_parent"
         android:layout_height="match_parent">
 
@@ -24,99 +24,194 @@
                 android:textSize="28sp"
                 android:textStyle="bold" />
 
-            <TextView style="@style/Label" android:labelFor="@+id/name" android:text="Tu nombre" />
+            <RadioGroup
+                android:id="@+id/role"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:checkedButton="@+id/roleCourier"
+                android:orientation="horizontal">
+
+                <RadioButton android:id="@id/roleCourier" android:layout_width="wrap_content" android:layout_height="48dp" android:layout_marginEnd="24dp" android:text="Mensajero" android:textSize="16sp" />
+                <RadioButton android:id="@+id/roleAdmin" android:layout_width="wrap_content" android:layout_height="48dp" android:text="Administrador" android:textSize="16sp" />
+            </RadioGroup>
+
+            <TextView
+                android:id="@+id/loginHelp"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/muted"
+                android:textSize="15sp" />
+
+            <TextView style="@style/Label" android:labelFor="@+id/name" android:text="Usuario" />
             <EditText android:id="@id/name" style="@style/Field" android:inputType="textPersonName|textCapWords" android:maxLength="30" />
 
-            <TextView style="@style/Label" android:labelFor="@+id/channel" android:text="Canal" />
-            <EditText android:id="@id/channel" style="@style/Field" android:inputType="text" android:maxLength="30" />
+            <TextView style="@style/Label" android:labelFor="@+id/password" android:text="Contraseña" />
+            <EditText android:id="@id/password" style="@style/Field" android:inputType="textPassword" android:maxLength="60" />
 
-            <TextView style="@style/Label" android:labelFor="@+id/key" android:text="Clave del equipo" />
-            <EditText android:id="@id/key" style="@style/Field" android:inputType="textPassword" />
-
-            <TextView style="@style/Label" android:labelFor="@+id/server" android:text="Dirección del servidor (vacía: solo WiFi)" />
-            <EditText android:id="@id/server" style="@style/Field" android:hint="ejemplo.onrender.com" android:inputType="textUri" />
-
-            <Button
-                android:id="@+id/connect"
+            <LinearLayout
+                android:id="@+id/codeRow"
                 android:layout_width="match_parent"
-                android:layout_height="56dp"
-                android:layout_marginTop="32dp"
-                android:backgroundTint="@color/free"
-                android:text="Conectar"
-                android:textAllCaps="false"
-                android:textColor="@color/on_state"
-                android:textSize="18sp" />
+                android:layout_height="wrap_content"
+                android:orientation="vertical">
+
+                <TextView style="@style/Label" android:labelFor="@+id/code" android:text="Código del equipo" />
+                <EditText android:id="@id/code" style="@style/Field" android:inputType="textCapCharacters|textNoSuggestions" android:maxLength="20" />
+            </LinearLayout>
+
+            <Button android:id="@+id/enter" style="@style/Primary" android:layout_marginTop="32dp" />
         </LinearLayout>
     </ScrollView>
 
     <LinearLayout
-        android:id="@+id/radio"
+        android:id="@+id/home"
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:gravity="center_horizontal"
         android:orientation="vertical"
-        android:padding="24dp"
         android:visibility="gone">
 
-        <TextView
-            android:id="@+id/channelName"
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:accessibilityHeading="true"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="1"
-            android:textColor="@color/muted"
-            android:textSize="18sp" />
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingStart="24dp"
+            android:paddingEnd="8dp">
+
+            <TextView
+                android:id="@+id/who"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:ellipsize="end"
+                android:maxLines="1"
+                android:textColor="@color/ink"
+                android:textSize="18sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/logout"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="wrap_content"
+                android:layout_height="48dp"
+                android:text="Salir"
+                android:textAllCaps="false"
+                android:textColor="@color/talking"
+                android:textSize="16sp" />
+        </LinearLayout>
 
         <TextView
-            android:id="@+id/state"
+            android:id="@+id/banner"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
             android:accessibilityLiveRegion="polite"
-            android:gravity="center"
-            android:maxLines="2"
-            android:minLines="2"
-            android:textSize="28sp"
-            android:textStyle="bold" />
+            android:paddingHorizontal="24dp"
+            android:paddingBottom="8dp"
+            android:textColor="@color/listening"
+            android:textSize="15sp" />
 
         <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
 
-            <Button
-                android:id="@+id/talk"
-                android:layout_width="260dp"
-                android:layout_height="260dp"
-                android:layout_gravity="center"
-                android:background="@drawable/ptt_button"
-                android:padding="32dp"
-                android:textAllCaps="false"
-                android:textColor="@color/on_state"
-                android:textSize="24sp" />
+            <LinearLayout
+                android:id="@+id/radioPage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical"
+                android:paddingHorizontal="24dp"
+                android:paddingBottom="16dp">
+
+                <TextView
+                    android:id="@+id/state"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:accessibilityLiveRegion="polite"
+                    android:gravity="center"
+                    android:maxLines="2"
+                    android:minLines="2"
+                    android:textSize="28sp"
+                    android:textStyle="bold" />
+
+                <FrameLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1">
+
+                    <Button
+                        android:id="@+id/talk"
+                        android:layout_width="240dp"
+                        android:layout_height="240dp"
+                        android:layout_gravity="center"
+                        android:background="@drawable/ptt_button"
+                        android:padding="32dp"
+                        android:textAllCaps="false"
+                        android:textColor="@color/on_state"
+                        android:textSize="24sp" />
+                </FrameLayout>
+
+                <TextView
+                    android:id="@+id/users"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:gravity="center"
+                    android:maxLines="3"
+                    android:textColor="@color/ink"
+                    android:textSize="16sp" />
+            </LinearLayout>
+
+            <LinearLayout
+                android:id="@+id/listPage"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/listHeader"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:lineSpacingExtra="3dp"
+                    android:paddingHorizontal="24dp"
+                    android:paddingBottom="8dp"
+                    android:textColor="@color/ink"
+                    android:textIsSelectable="true"
+                    android:textSize="17sp" />
+
+                <ListView
+                    android:id="@+id/list"
+                    android:layout_width="match_parent"
+                    android:layout_height="0dp"
+                    android:layout_weight="1"
+                    android:divider="@null" />
+
+                <Button
+                    android:id="@+id/add"
+                    style="@style/Primary"
+                    android:layout_marginHorizontal="16dp"
+                    android:layout_marginVertical="8dp" />
+            </LinearLayout>
+
+            <WebView
+                android:id="@+id/map"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent" />
         </FrameLayout>
 
-        <TextView
-            android:id="@+id/users"
+        <LinearLayout
+            android:id="@+id/tabs"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:ellipsize="end"
-            android:gravity="center"
-            android:maxLines="3"
-            android:textColor="@color/ink"
-            android:textSize="16sp" />
+            android:background="@color/card"
+            android:orientation="horizontal">
 
-        <Button
-            android:id="@+id/disconnect"
-            style="@android:style/Widget.Material.Button.Borderless"
-            android:layout_width="wrap_content"
-            android:layout_height="48dp"
-            android:layout_marginTop="16dp"
-            android:text="Desconectar"
-            android:textAllCaps="false"
-            android:textColor="@color/talking"
-            android:textSize="16sp" />
+            <Button style="@style/Tab" android:text="Radio" />
+            <Button style="@style/Tab" android:text="Domicilios" />
+            <Button style="@style/Tab" android:text="Historial" />
+            <Button style="@style/Tab" android:text="Mapa" />
+            <Button style="@style/Tab" android:text="Equipo" />
+        </LinearLayout>
     </LinearLayout>
 </FrameLayout>

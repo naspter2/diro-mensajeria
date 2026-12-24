@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="leaflet.css">
+<style>
+  html, body, #map { height: 100%; margin: 0; font-family: sans-serif; }
+  #empty { position: absolute; z-index: 1000; top: 12px; left: 56px; right: 12px; padding: 10px 14px;
+           background: #fff; color: #14211d; border-radius: 10px; font-size: 15px; box-shadow: 0 1px 4px #0006; }
+  .leaflet-tooltip { font-size: 14px; font-weight: 600; color: #14211d; }
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="empty">Todavía no llega la ubicación de ningún mensajero.</div>
+<script src="leaflet.js"></script>
+<script>
+  const map = L.map('map').setView([4.6, -74.1], 5);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  const pins = new Map();
+  let framed = false;
+
+  function ago(at) {
+    const minutes = Math.floor((Date.now() - at) / 60000);
+    return minutes < 1 ? 'ahora' : minutes < 60 ? `hace ${minutes} min` : `hace ${Math.floor(minutes / 60)} h`;
+  }
+
+  function show(couriers) {
+    const placed = couriers.filter((c) => c.place);
+    document.getElementById('empty').hidden = placed.length > 0;
+    for (const [name, pin] of pins) if (!placed.some((c) => c.name === name)) { pin.remove(); pins.delete(name); }
+    for (const c of placed) {
+      let pin = pins.get(c.name);
+      if (!pin) {
+        pin = L.circleMarker([0, 0], { radius: 11, color: '#fff', weight: 3, fillOpacity: 1 })
+          .bindTooltip('', { permanent: true, direction: 'top', offset: [0, -10] }).addTo(map);
+        pins.set(c.name, pin);
+      }
+      const label = document.createElement('span'); // como texto: un nombre no puede meter HTML
+      label.textContent = `${c.name} · ${c.online ? ago(c.place.at) : 'desconectado, ' + ago(c.place.at)}`;
+      pin.setLatLng([c.place.lat, c.place.lon]).setTooltipContent(label).setStyle({ fillColor: c.online ? '#0b6b4f' : '#5f6b66' });
+    }
+    if (!framed && placed.length) {
+      framed = true;
+      map.fitBounds(placed.map((c) => [c.place.lat, c.place.lon]), { maxZoom: 16, padding: [50, 50] });
+    }
+  }
+</script>
+</body>
+</html>

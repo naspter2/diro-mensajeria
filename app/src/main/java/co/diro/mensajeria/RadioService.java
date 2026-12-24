@@ -1,5 +1,6 @@
 package co.diro.mensajeria;
 
+import android.Manifest;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -8,6 +9,11 @@ import android.app.Service;
 import android.content.Context;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+import android.location.Location;
+import android.location.LocationListener;
+import android.location.LocationManager;
 import android.media.AudioAttributes;
 import android.media.AudioFormat;
 import android.media.AudioRecord;
@@ -18,23 +24,33 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.net.wifi.WifiManager;
+import android.os.Build;
+import android.os.Bundle;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.util.AtomicFile;
 import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.FileNotFoundException;
+import java.io.FileOutputStream;
 import java.io.IOException;
 import java.net.DatagramSocket;
+import java.net.InetAddress;
 import java.net.InetSocketAddress;
+import java.net.Socket;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
-import java.util.Locale;
+import java.util.Set;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.HttpUrl;
@@ -45,7 +61,7 @@ import okhttp3.WebSocket;
 import okhttp3.WebSocketListener;
 import okio.ByteString;
 
-/** Mantiene la conexión y el audio aunque la pantalla esté apagada. Su estado solo se toca en el hilo principal. */
+/** Mantiene la radio, los domicilios y la ubicación aunque la pantalla esté apagada. Su estado solo se toca en el hilo principal. */
 public class RadioService extends Service {
     static RadioService running;
     static Runnable onChange = () -> {};
@@ -53,12 +69,17 @@ public class RadioService extends Service {
     private static final int FRAME_PCM_BYTES = Adpcm.SAMPLES * 2;
     private static final int RETRY_MS = 3000;
     private static final int KEEP_ALIVE_MS = 10 * 60 * 1000; // Render apaga el plan gratis a los 15 min sin mensajes
+    private static final int PLACE_MS = 15000;
     private static final long MAX_QUEUED_BYTES = 8 * 1024; // unos 2 s: con mala señal se corta en vez de llegar tarde
 
     boolean online;
     String status = "Conectando…";
     String speaker;
     List<String> users = new ArrayList<>();
+    /** Domicilios, historial y cuentas que puede ver este usuario; null hasta que lleguen. */
+    JSONObject state;
+    boolean linked;
+    boolean denied;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final HandlerThread playerThread = new HandlerThread("reproductor");
@@ -70,6 +91,10 @@ public class RadioService extends Service {
     private WebSocket socket;
     private boolean pressed;
     private volatile AudioRecord recorder;
+    private DispatchServer server;
+    private DispatchClient client;
+    private Location lastPlace;
+    private Set<String> alerted;
 
     static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences("radio", MODE_PRIVATE);
@@ -77,6 +102,35 @@ public class RadioService extends Service {
 
     static HttpUrl serverUrl(String address) {
         return HttpUrl.parse("https://" + address.trim().replaceFirst("^\\w+://", ""));
+    }
+
+    boolean isAdmin() {
+        return prefs(this).getString("role", "").equals("admin");
+    }
+
+    /** Datos del equipo en el celular del administrador, o null si todavía no ha creado uno. */
+    static String readTeam(Context context) throws IOException {
+        try {
+            return new String(teamFile(context).readFully(), StandardCharsets.UTF_8);
+        } catch (FileNotFoundException e) {
+            return null;
+        }
+    }
+
+    static void writeTeam(Context context, String team) throws IOException {
+        AtomicFile file = teamFile(context);
+        FileOutputStream out = file.startWrite();
+        try {
+            out.write(team.getBytes(StandardCharsets.UTF_8));
+            file.finishWrite(out);
+        } catch (IOException e) {
+            file.failWrite(out);
+            throw e;
+        }
+    }
+
+    private static AtomicFile teamFile(Context context) {
+        return new AtomicFile(new File(context.getFilesDir(), "equipo.json"));
     }
 
     boolean isTalking() {
@@ -92,6 +146,8 @@ public class RadioService extends Service {
     public void onCreate() {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("radio", "Radio activo", NotificationManager.IMPORTANCE_LOW));
+        getSystemService(NotificationManager.class).createNotificationChannel(
+                new NotificationChannel("domicilios", "Domicilios", NotificationManager.IMPORTANCE_HIGH));
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "diro:radio");
         broadcastLock = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("diro:wifi");
         broadcastLock.setReferenceCounted(false);
@@ -113,14 +169,17 @@ public class RadioService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         try {
-            startForeground(1, notification());
-        } catch (IllegalStateException e) { // Android no deja revivir el servicio en segundo plano
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) startForeground(1, notification());
+            else startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+                    | (sharesPlace() ? ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION : 0));
+        } catch (IllegalStateException | SecurityException e) { // Android no deja revivir el servicio en segundo plano
             stopSelf();
             return START_NOT_STICKY;
         }
         if (running == null) {
             running = this;
             wakeLock.acquire();
+            startDispatch();
             connect();
             main.postDelayed(this::keepAlive, KEEP_ALIVE_MS);
             onChange.run();
@@ -135,6 +194,9 @@ public class RadioService extends Service {
         recorder = null;
         if (socket != null) socket.cancel();
         socket = null;
+        if (server != null) server.close();
+        if (client != null) client.close();
+        getSystemService(LocationManager.class).removeUpdates(placeListener);
         player.post(track::release);
         playerThread.quitSafely();
         if (wakeLock.isHeld()) wakeLock.release();
@@ -146,11 +208,14 @@ public class RadioService extends Service {
         return new Notification.Builder(this, "radio")
                 .setSmallIcon(R.drawable.ic_notification)
                 .setContentTitle(getString(R.string.app_name))
-                .setContentText(status)
+                .setContentText(sharesPlace() ? status + " · compartiendo tu ubicación" : status)
                 .setOngoing(true)
-                .setContentIntent(PendingIntent.getActivity(this, 0,
-                        new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE))
+                .setContentIntent(openApp())
                 .build();
+    }
+
+    private PendingIntent openApp() {
+        return PendingIntent.getActivity(this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
     }
 
     private void setStatus(boolean online, String status) {
@@ -162,35 +227,196 @@ public class RadioService extends Service {
 
     private void connect() {
         SharedPreferences prefs = prefs(this);
-        String server = prefs.getString("server", "");
+        // shortcut: con servidor solo funciona la radio, falta llevar Dispatch a server.js para la versión final
+        String address = getString(R.string.default_server);
         String name = prefs.getString("name", "");
-        String channel = prefs.getString("channel", "");
-        String key = prefs.getString("key", "");
-        if (server.isEmpty()) {
+        if (address.isEmpty()) {
             broadcastLock.acquire(); // sin esto Android descarta los saludos de los demás
-            socket = new WifiSocket(name, channel.toLowerCase(Locale.ROOT), key, this::openWifi, listener);
+            socket = new WifiSocket(name, isAdmin(), Crypto.key(prefs.getString("teamKey", "")), this::openWifi, listener,
+                    admin -> {
+                        if (client != null) client.adminAt(admin);
+                    });
             return;
         }
-        HttpUrl url = serverUrl(server).newBuilder()
+        HttpUrl url = serverUrl(address).newBuilder()
                 .addQueryParameter("name", name)
-                .addQueryParameter("channel", channel).build();
+                .addQueryParameter("channel", "general").build();
         socket = http.newWebSocket(new Request.Builder().url(url)
-                .header("Authorization", "Bearer " + Uri.encode(key)).build(), listener);
+                .header("Authorization", "Bearer " + Uri.encode(prefs.getString("code", ""))).build(), listener);
     }
 
-    /** Amarra la conexión al WiFi: si este no tiene internet, Android mandaría todo por los datos móviles. */
+    private void startDispatch() {
+        SharedPreferences prefs = prefs(this);
+        String name = prefs.getString("name", "");
+        try {
+            if (isAdmin()) {
+                linked = true;
+                server = new DispatchServer(new Dispatch(readTeam(this), this::saveTeam), name,
+                        Crypto.key(prefs.getString("teamKey", "")), () -> main.post(this::refreshAdmin));
+                refreshAdmin();
+            } else {
+                client = new DispatchClient(name, Crypto.key(prefs.getString("userKey", "")),
+                        Crypto.key(prefs.getString("teamKey", "")), this::openTcp, dispatchListener);
+                watchPlace();
+            }
+        } catch (IOException | JSONException e) {
+            Toast.makeText(this, "No se pudieron leer los datos del equipo", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void saveTeam(String team) {
+        try {
+            writeTeam(this, team);
+        } catch (IOException e) {
+            main.post(() -> Toast.makeText(this, "No se pudo guardar. Revisa si el celular tiene espacio.", Toast.LENGTH_LONG).show());
+        }
+    }
+
+    private void refreshAdmin() {
+        if (server == null) return;
+        try {
+            show(server.state());
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
+    private final DispatchClient.Listener dispatchListener = new DispatchClient.Listener() {
+        @Override
+        public void onLink(boolean nowLinked, boolean nowDenied) {
+            main.post(() -> {
+                linked = nowLinked;
+                denied = nowDenied;
+                if (linked) sendPlace();
+                onChange.run();
+            });
+        }
+
+        @Override
+        public void onMessage(JSONObject message) {
+            main.post(() -> {
+                String type = message.optString("t");
+                if (type.equals("state")) show(message);
+                if (type.equals("error")) Toast.makeText(RadioService.this, message.optString("text"), Toast.LENGTH_LONG).show();
+            });
+        }
+    };
+
+    private void show(JSONObject newState) {
+        state = newState;
+        alertChanges();
+        onChange.run();
+    }
+
+    /** Avisa con sonido lo que espera una respuesta: al mensajero lo asignado y al administrador lo rechazado. */
+    private void alertChanges() {
+        String waiting = isAdmin() ? Dispatch.REJECTED : Dispatch.OFFERED;
+        Set<String> current = new HashSet<>();
+        JSONArray orders = state.optJSONArray("orders");
+        for (int i = 0; orders != null && i < orders.length(); i++) {
+            JSONObject order = orders.optJSONObject(i);
+            if (!order.optString("status").equals(waiting)) continue;
+            String mark = order.optInt("id") + " " + order.optJSONObject("times").optLong(waiting);
+            current.add(mark);
+            if (alerted == null ? isAdmin() : alerted.contains(mark)) continue;
+            String title = isAdmin() ? order.optString("rejectedBy") + " no aceptó un domicilio" : "Domicilio nuevo";
+            getSystemService(NotificationManager.class).notify(100 + order.optInt("id"),
+                    new Notification.Builder(this, "domicilios")
+                            .setSmallIcon(R.drawable.ic_notification)
+                            .setContentTitle(title)
+                            .setContentText(order.optString("address"))
+                            .setAutoCancel(true)
+                            .setContentIntent(openApp())
+                            .build());
+        }
+        alerted = current;
+    }
+
+    /** Pide un cambio sobre usuarios o domicilios. Devuelve el motivo si no se puede. */
+    String act(JSONObject action) {
+        if (server != null) return server.act(action);
+        if (client == null || !linked) return "Sin conexión con el administrador";
+        client.send(action);
+        return null; // si el administrador no lo admite, llega como mensaje "error"
+    }
+
+    private boolean sharesPlace() {
+        return !isAdmin() && (checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                || checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED);
+    }
+
+    @SuppressWarnings("MissingPermission") // sharesPlace() lo comprueba
+    private void watchPlace() {
+        if (!sharesPlace()) return;
+        LocationManager places = getSystemService(LocationManager.class);
+        List<String> available = places.getAllProviders();
+        String[] providers = available.contains(LocationManager.FUSED_PROVIDER)
+                ? new String[]{LocationManager.FUSED_PROVIDER}
+                : new String[]{LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER};
+        for (String provider : providers) {
+            if (available.contains(provider)) places.requestLocationUpdates(provider, PLACE_MS, 0, placeListener, Looper.getMainLooper());
+        }
+    }
+
+    private final LocationListener placeListener = new LocationListener() {
+        @Override
+        public void onLocationChanged(Location place) {
+            boolean worse = lastPlace != null && place.getTime() - lastPlace.getTime() < 4 * PLACE_MS
+                    && place.getAccuracy() > 2 * lastPlace.getAccuracy() + 50;
+            if (worse) return; // la ubicación por antenas llega entre las del GPS y haría saltar el punto
+            lastPlace = place;
+            sendPlace();
+        }
+
+        // Antes de Android 11 estos métodos no tienen cuerpo propio y la app se cerraría al llamarlos.
+        @Override
+        public void onProviderEnabled(String provider) {
+        }
+
+        @Override
+        public void onProviderDisabled(String provider) {
+        }
+
+        @Override
+        public void onStatusChanged(String provider, int status, Bundle extras) {
+        }
+    };
+
+    private void sendPlace() {
+        if (lastPlace == null) return;
+        try {
+            client.send(new JSONObject().put("t", "place").put("lat", lastPlace.getLatitude()).put("lon", lastPlace.getLongitude()));
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
+    }
+
     private DatagramSocket openWifi() throws IOException {
         DatagramSocket udp = new DatagramSocket(null);
         udp.setReuseAddress(true);
         udp.setBroadcast(true);
         udp.bind(new InetSocketAddress(WifiSocket.PORT));
+        Network wifi = wifi();
+        if (wifi != null) wifi.bindSocket(udp);
+        return udp;
+    }
+
+    private Socket openTcp() throws IOException {
+        Socket tcp = new Socket();
+        Network wifi = wifi();
+        if (wifi != null) wifi.bindSocket(tcp);
+        return tcp;
+    }
+
+    /** Hay que amarrar las conexiones al WiFi: si este no tiene internet, Android las mandaría por los datos móviles. */
+    private Network wifi() {
         ConnectivityManager networks = getSystemService(ConnectivityManager.class);
         for (Network network : networks.getAllNetworks()) {
             NetworkCapabilities type = networks.getNetworkCapabilities(network);
             if (type != null && type.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
-                    && !type.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) network.bindSocket(udp);
+                    && !type.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) return network;
         }
-        return udp;
+        return null; // por ejemplo, cuando este celular es el que comparte el WiFi
     }
 
     private void keepAlive() {
