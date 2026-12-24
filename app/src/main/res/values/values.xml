@@ -30,9 +30,7 @@
     <color name="login_hint">#6B7280</color>
     <bool name="light_bars">true</bool>
 
-    <style name="BaseTheme" parent="android:Theme.Material.Light.NoActionBar">
-        <item name="android:forceDarkAllowed">false</item><!-- la app ya trae su modo oscuro -->
-    </style>
+    <style name="BaseTheme" parent="android:Theme.Material.Light.NoActionBar" />
 
     <style name="AppTheme" parent="BaseTheme">
         <item name="android:windowBackground">@color/paper</item>

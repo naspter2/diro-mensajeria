@@ -16,6 +16,7 @@ import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -104,6 +105,7 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle saved) {
         super.onCreate(saved);
         setContentView(R.layout.main);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) getWindow().getDecorView().setForceDarkAllowed(false); // ya trae su modo oscuro
         setVolumeControlStream(AudioManager.STREAM_MUSIC);
         name = findViewById(R.id.name);
         password = findViewById(R.id.password);

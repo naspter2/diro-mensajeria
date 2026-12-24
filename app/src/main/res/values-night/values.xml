@@ -21,7 +21,5 @@
     <color name="login_hint">#A3B3AB</color>
     <bool name="light_bars">false</bool>
 
-    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar">
-        <item name="android:forceDarkAllowed">false</item>
-    </style>
+    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar" />
 </resources>
