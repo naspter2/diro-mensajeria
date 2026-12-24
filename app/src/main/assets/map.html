@@ -8,7 +8,7 @@
   html, body, #map { height: 100%; margin: 0; font-family: sans-serif; }
   #empty { position: absolute; z-index: 1000; top: 12px; left: 56px; right: 12px; padding: 10px 14px;
            background: #fff; color: #14211d; border-radius: 10px; font-size: 15px; box-shadow: 0 1px 4px #0006; }
-  .leaflet-tooltip { font-size: 14px; font-weight: 600; color: #14211d; }
+  .leaflet-tooltip { font-size: 14px; font-weight: 600; color: #14211d; white-space: pre; text-align: center; }
 </style>
 </head>
 <body>
@@ -40,12 +40,12 @@
         pins.set(c.name, pin);
       }
       const label = document.createElement('span'); // como texto: un nombre no puede meter HTML
-      label.textContent = `${c.name} · ${c.online ? ago(c.place.at) : 'desconectado, ' + ago(c.place.at)}`;
+      label.textContent = `${c.name}\n${c.online ? ago(c.place.at) : 'desconectado, ' + ago(c.place.at)}`;
       pin.setLatLng([c.place.lat, c.place.lon]).setTooltipContent(label).setStyle({ fillColor: c.online ? '#0b6b4f' : '#5f6b66' });
     }
     if (!framed && placed.length) {
       framed = true;
-      map.fitBounds(placed.map((c) => [c.place.lat, c.place.lon]), { maxZoom: 16, padding: [50, 50] });
+      map.fitBounds(placed.map((c) => [c.place.lat, c.place.lon]), { maxZoom: 16, padding: [80, 80] });
     }
   }
 </script>
