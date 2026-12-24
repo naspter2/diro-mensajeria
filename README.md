@@ -19,6 +19,8 @@ Pulsar para hablar por canales: habla una persona a la vez y el resto del canal 
 2. En GitHub: **Actions > APK**. Se compila con cada cambio en `main`; el APK queda en **Artifacts**.
 3. Instálalo encima del anterior para actualizar.
 
+También se compila en el celular con Termux: pon `diro.keystore` y `clave.txt` en una carpeta `firma/` y ejecuta `bash compilar-termux.sh`.
+
 ## 3. En cada celular
 
 Nombre, canal, clave y dirección. Acepta los permisos de micrófono, notificaciones y batería: sin el de batería, algunos celulares cierran la app al apagar la pantalla.
