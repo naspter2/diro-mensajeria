@@ -65,6 +65,7 @@ final class WifiSocket implements WebSocket {
     private final Map<Long, Peer> peers = new TreeMap<>();
     private volatile DatagramSocket udp;
     private volatile boolean closed;
+    private volatile long strangerAt = now() - GONE_MS;
     private Long speaker;
     private long lastAudio;
     private long nextHello;
@@ -88,7 +89,7 @@ final class WifiSocket implements WebSocket {
             announceUsers();
             DatagramPacket packet = new DatagramPacket(new byte[MAX_PACKET], MAX_PACKET);
             while (!closed) {
-                long now = System.nanoTime() / 1_000_000;
+                long now = now();
                 if (nextHello == 0 || now >= nextHello) {
                     nextHello = now + HELLO_MS;
                     sayHello();
@@ -101,13 +102,23 @@ final class WifiSocket implements WebSocket {
                     continue;
                 }
                 byte[] plain = Crypto.decrypt(key, packet.getData(), packet.getLength());
-                if (plain != null && plain.length >= HEADER_BYTES) receive(plain, packet.getAddress(), now);
+                if (plain == null) strangerAt = now;
+                else if (plain.length >= HEADER_BYTES) receive(plain, packet.getAddress(), now);
             }
         } catch (Exception e) {
             if (!closed) listener.onFailure(this, e, null);
         } finally {
             cancel();
         }
+    }
+
+    private static long now() {
+        return System.nanoTime() / 1_000_000;
+    }
+
+    /** Si se oye a otro celular con la app que usa otra llave: otro código de equipo o una versión vieja. */
+    boolean hearsStranger() {
+        return now() - strangerAt < GONE_MS;
     }
 
     private byte[] seal(byte type, byte[] body) throws GeneralSecurityException {

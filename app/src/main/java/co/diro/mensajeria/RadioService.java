@@ -31,6 +31,7 @@ import android.os.HandlerThread;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.util.AtomicFile;
 import android.widget.Toast;
 
@@ -70,6 +71,8 @@ public class RadioService extends Service {
     private static final int RETRY_MS = 3000;
     private static final int KEEP_ALIVE_MS = 10 * 60 * 1000; // Render apaga el plan gratis a los 15 min sin mensajes
     private static final int PLACE_MS = 15000;
+    private static final int SEARCH_MS = 5000;
+    private static final int ADMIN_GONE_MS = 10000;
     private static final long MAX_QUEUED_BYTES = 8 * 1024; // unos 2 s: con mala señal se corta en vez de llegar tarde
 
     boolean online;
@@ -80,6 +83,7 @@ public class RadioService extends Service {
     JSONObject state;
     boolean linked;
     boolean denied;
+    private boolean refused;
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private final HandlerThread playerThread = new HandlerThread("reproductor");
@@ -94,6 +98,7 @@ public class RadioService extends Service {
     private DispatchServer server;
     private DispatchClient client;
     private Location lastPlace;
+    private volatile long adminAt = -ADMIN_GONE_MS;
     private Set<String> alerted;
 
     static SharedPreferences prefs(Context context) {
@@ -234,6 +239,7 @@ public class RadioService extends Service {
             broadcastLock.acquire(); // sin esto Android descarta los saludos de los demás
             socket = new WifiSocket(name, isAdmin(), Crypto.key(prefs.getString("teamKey", "")), this::openWifi, listener,
                     admin -> {
+                        adminAt = SystemClock.elapsedRealtime();
                         if (client != null) client.adminAt(admin);
                     });
             return;
@@ -258,10 +264,30 @@ public class RadioService extends Service {
                 client = new DispatchClient(name, Crypto.key(prefs.getString("userKey", "")),
                         Crypto.key(prefs.getString("teamKey", "")), this::openTcp, dispatchListener);
                 watchPlace();
+                refreshSearch();
             }
         } catch (IOException | JSONException e) {
             Toast.makeText(this, "No se pudieron leer los datos del equipo", Toast.LENGTH_LONG).show();
         }
+    }
+
+    /** Mientras no aparece el administrador, el motivo puede cambiar sin que llegue ningún mensaje. */
+    private void refreshSearch() {
+        if (!linked) onChange.run();
+        main.postDelayed(this::refreshSearch, SEARCH_MS);
+    }
+
+    /** Por qué este mensajero no está conectado con el administrador, o vacío si ya lo está. */
+    String linkProblem() {
+        if (linked) return "";
+        if (denied) return "Usuario o contraseña incorrectos. Sal y vuelve a entrar.";
+        if (SystemClock.elapsedRealtime() - adminAt < ADMIN_GONE_MS) {
+            return !refused ? "Conectando con el administrador…" : "Se ve al administrador, pero este WiFi no deja conectar con él. Prueben con otro WiFi o con el que comparte un celular.";
+        }
+        if (socket instanceof WifiSocket && ((WifiSocket) socket).hearsStranger()) {
+            return "Hay otro celular con DIRO en este WiFi, pero con otro código de equipo o una versión vieja. Sal y revisa el código.";
+        }
+        return "No se ve al administrador. Revisa que tenga la app abierta y que los dos estén en este mismo WiFi.";
     }
 
     private void saveTeam(String team) {
@@ -285,6 +311,7 @@ public class RadioService extends Service {
         @Override
         public void onLink(boolean nowLinked, boolean nowDenied) {
             main.post(() -> {
+                refused = !linked && !nowLinked; // un intento que no llegó a entrar, no una conexión que se cayó
                 linked = nowLinked;
                 denied = nowDenied;
                 if (linked) sendPlace();

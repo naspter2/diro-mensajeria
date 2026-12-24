@@ -190,6 +190,7 @@ public class MainActivity extends Activity {
         if (user.isEmpty()) toast("Escribe tu usuario");
         else if (secret.length() < MIN_PASSWORD) toast("La contraseña tiene al menos " + MIN_PASSWORD + " caracteres");
         else if (!admin && typedCode.length() != Crypto.CODE_LENGTH) toast("El código del equipo tiene " + Crypto.CODE_LENGTH + " letras y números");
+        else if (!admin && !Crypto.isCode(typedCode)) toast("Revisa el código: no lleva las letras O, I, L ni los números 0 y 1");
         else {
             View enter = findViewById(R.id.enter);
             enter.setEnabled(false);
@@ -278,9 +279,7 @@ public class MainActivity extends Activity {
         boolean admin = isAdmin();
         ((TextView) findViewById(R.id.who)).setText(prefs.getString("name", "") + (admin ? " · Administrador" : " · Mensajero"));
         TextView banner = findViewById(R.id.banner);
-        String problem = !radio.online ? radio.status
-                : radio.denied ? "Usuario o contraseña incorrectos. Sal y vuelve a entrar."
-                : !radio.linked ? "Buscando al administrador… Revisa que él tenga la app abierta en este mismo WiFi y que el código del equipo esté bien escrito." : "";
+        String problem = radio.online ? radio.linkProblem() : radio.status;
         banner.setText(problem);
         banner.setVisibility(problem.isEmpty() ? View.GONE : View.VISIBLE);
 

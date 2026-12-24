@@ -29,6 +29,11 @@ final class Crypto {
         return code.toString();
     }
 
+    static boolean isCode(String code) {
+        for (char letter : code.toCharArray()) if (CODE_LETTERS.indexOf(letter) < 0) return false;
+        return code.length() == CODE_LENGTH;
+    }
+
     static String teamKey(String code) throws GeneralSecurityException {
         return derive(code, "diro equipo");
     }
