@@ -4,6 +4,7 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
@@ -238,7 +239,22 @@ final class Dispatch {
                 .put("history", history).put("accounts", accountsJson).toString());
     }
 
-    private static long deliveredAt(JSONObject order) {
+    /** Buscador del historial, de lo más nuevo a lo más viejo. Con courier o day en null no filtra por eso. */
+    synchronized List<JSONObject> history(String courier, LocalDate day) throws JSONException {
+        List<JSONObject> found = new ArrayList<>();
+        for (JSONObject order : orders()) {
+            if (!isDelivered(order) || courier != null && !courier.equals(order.getString("courier"))) continue;
+            if (day == null || day.equals(day(deliveredAt(order)))) found.add(new JSONObject(order.toString()));
+        }
+        found.sort((a, b) -> Long.compare(deliveredAt(b), deliveredAt(a)));
+        return day != null || found.size() <= HISTORY ? found : found.subList(0, HISTORY); // un día se muestra completo
+    }
+
+    static LocalDate day(long at) {
+        return Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate();
+    }
+
+    static long deliveredAt(JSONObject order) {
         return order.optJSONObject("times").optLong(DELIVERED);
     }
 

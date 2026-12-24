@@ -4,16 +4,21 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.DatePickerDialog;
 import android.app.KeyguardManager;
 import android.content.ActivityNotFoundException;
+import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.ColorStateList;
+import android.content.res.Configuration;
 import android.media.AudioManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
 import android.text.Editable;
@@ -25,6 +30,7 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
+import android.view.animation.OvershootInterpolator;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebView;
 import android.webkit.WebViewClient;
@@ -32,6 +38,7 @@ import android.widget.ArrayAdapter;
 import android.widget.BaseAdapter;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.RadioGroup;
@@ -46,16 +53,20 @@ import org.json.JSONObject;
 import java.io.IOException;
 import java.security.GeneralSecurityException;
 import java.text.NumberFormat;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
+import java.util.TreeSet;
 import java.util.function.Consumer;
 
 public class MainActivity extends Activity {
     private static final int RADIO = 0, ORDERS = 1, HISTORY = 2, MAP = 3, TEAM = 4;
     private static final int MIN_PASSWORD = 6;
     private static final int UNLOCK = 2;
+    private static final int VERIFY_MS = 15000;
 
     private EditText name, password, code;
     private boolean asAdmin;
@@ -67,6 +78,26 @@ public class MainActivity extends Activity {
     private boolean wasTalking;
     private boolean mapReady;
     private String shown = "";
+    private String filterCourier;
+    private LocalDate filterDay;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private final Runnable giveUp = this::giveUp;
+
+    @Override
+    protected void attachBaseContext(Context base) {
+        Configuration config = new Configuration(base.getResources().getConfiguration());
+        String theme = screen(base).getString("theme", ""); // vacío: el modo que tenga el celular
+        if (!theme.isEmpty()) {
+            config.uiMode = config.uiMode & ~Configuration.UI_MODE_NIGHT_MASK
+                    | (theme.equals("dark") ? Configuration.UI_MODE_NIGHT_YES : Configuration.UI_MODE_NIGHT_NO);
+        }
+        super.attachBaseContext(base.createConfigurationContext(config));
+    }
+
+    /** Lo que se conserva aunque se cierre la sesión. */
+    private static SharedPreferences screen(Context context) {
+        return context.getSharedPreferences("pantalla", MODE_PRIVATE);
+    }
 
     @SuppressLint({"ClickableViewAccessibility", "SetJavaScriptEnabled"}) // hay clic para lectores de pantalla; el mapa es local
     @Override
@@ -87,9 +118,22 @@ public class MainActivity extends Activity {
             asAdmin = true;
         }
         code.setText(niceCode()); // el mensajero solo lo escribe la primera vez
+        if (verifying()) { // la pantalla se volvió a crear a mitad de la verificación
+            if (RadioService.running == null) RadioService.endSession(this);
+            else main.postDelayed(giveUp, VERIFY_MS);
+        }
         findViewById(R.id.switchRole).setOnClickListener(v -> {
             asAdmin = !asAdmin;
+            RadioService.loginError = "";
             showLogin();
+        });
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        ImageButton theme = findViewById(R.id.theme);
+        theme.setImageResource(dark ? R.drawable.ic_sun : R.drawable.ic_moon);
+        theme.setContentDescription(dark ? "Cambiar a modo claro" : "Cambiar a modo oscuro");
+        theme.setOnClickListener(v -> {
+            screen(this).edit().putString("theme", dark ? "light" : "dark").apply();
+            recreate();
         });
         showLogin();
         findViewById(R.id.enter).setOnClickListener(v -> logIn());
@@ -105,8 +149,15 @@ public class MainActivity extends Activity {
                 tab = index;
                 shown = "";
                 render();
+                movePill(true);
+                View pages = findViewById(R.id.pages);
+                pages.setAlpha(0.3f);
+                pages.animate().alpha(1).setDuration(200);
             });
         }
+        tabs.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> tabs.post(() -> movePill(false)));
+        findViewById(R.id.filterCourier).setOnClickListener(v -> pickCourier());
+        findViewById(R.id.filterDay).setOnClickListener(v -> pickDay());
         ((ListView) findViewById(R.id.list)).setAdapter(cards);
 
         map.getSettings().setJavaScriptEnabled(true);
@@ -127,8 +178,14 @@ public class MainActivity extends Activity {
 
         talk.setOnTouchListener((v, event) -> {
             int action = event.getActionMasked();
-            if (action == MotionEvent.ACTION_DOWN) press();
-            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) release();
+            if (action == MotionEvent.ACTION_DOWN) {
+                sink(true);
+                press();
+            }
+            if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                sink(false);
+                release();
+            }
             return true;
         });
         // Solo llega con lectores de pantalla, donde no se puede mantener oprimido: un toque abre y otro cierra.
@@ -151,6 +208,7 @@ public class MainActivity extends Activity {
     protected void onStop() {
         super.onStop();
         RadioService.onChange = () -> {};
+        sink(false);
         release();
     }
 
@@ -162,12 +220,23 @@ public class MainActivity extends Activity {
         if (RadioService.running != null) RadioService.running.release();
     }
 
+    /** El botón baja casi hasta su base, como una tecla. */
+    private void sink(boolean down) {
+        float depth = down ? 13 * getResources().getDisplayMetrics().density : 0;
+        talk.animate().translationY(depth).setDuration(down ? 60 : 140);
+    }
+
     private boolean loggedIn() {
-        return !RadioService.prefs(this).getString("role", "").isEmpty();
+        return RadioService.loggedIn(this);
     }
 
     private boolean isAdmin() {
-        return RadioService.prefs(this).getString("role", "").equals("admin");
+        return RadioService.isAdmin(this);
+    }
+
+    /** Ya se envió usuario y contraseña, y falta que responda el celular del administrador. */
+    private boolean verifying() {
+        return !RadioService.prefs(this).getString("role", "").isEmpty() && !loggedIn();
     }
 
     private boolean hasMic() {
@@ -187,10 +256,14 @@ public class MainActivity extends Activity {
         }
         findViewById(R.id.codeRow).setVisibility(asAdmin ? View.GONE : View.VISIBLE);
         findViewById(R.id.forgot).setVisibility(asAdmin && !newTeam ? View.VISIBLE : View.GONE);
-        ((TextView) findViewById(R.id.loginHelp)).setText(!asAdmin
-                ? "Mientras tengas la sesión abierta, el administrador verá tu ubicación."
+        ((TextView) findViewById(R.id.loginHelp)).setText(!asAdmin ? "Mensajero"
                 : newTeam ? "Crea tu usuario. Este celular guardará los datos del equipo." : "Administrador");
-        ((TextView) findViewById(R.id.enter)).setText(asAdmin && newTeam ? "Crear equipo" : "Ingresar al Sistema");
+        TextView error = findViewById(R.id.loginError);
+        error.setText(RadioService.loginError);
+        error.setVisibility(RadioService.loginError.isEmpty() ? View.GONE : View.VISIBLE);
+        TextView enter = findViewById(R.id.enter);
+        enter.setText(verifying() ? "Verificando…" : asAdmin && newTeam ? "Crear equipo" : "Ingresar al Sistema");
+        enter.setEnabled(!verifying());
         ((TextView) findViewById(R.id.switchRole)).setText(asAdmin ? "Soy mensajero" : "Soy el administrador");
     }
 
@@ -199,6 +272,8 @@ public class MainActivity extends Activity {
         String user = text(name);
         String secret = password.getText().toString();
         String typedCode = text(code).toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "");
+        RadioService.loginError = "";
+        showLogin();
         if (user.isEmpty()) toast("Escribe tu usuario");
         else if (secret.length() < MIN_PASSWORD) toast("La contraseña tiene al menos " + MIN_PASSWORD + " caracteres");
         else if (!admin && typedCode.length() != Crypto.CODE_LENGTH) toast("El código del equipo tiene " + Crypto.CODE_LENGTH + " letras y números");
@@ -210,8 +285,8 @@ public class MainActivity extends Activity {
                 String error = saveSession(admin, user, secret, typedCode);
                 runOnUiThread(() -> {
                     enter.setEnabled(true);
-                    if (error == null) askPermissions();
-                    else toast(error);
+                    if (error == null) askConsent(user);
+                    else fail(error);
                 });
             }).start();
         }
@@ -219,8 +294,14 @@ public class MainActivity extends Activity {
 
     private String saveSession(boolean admin, String user, String secret, String typedCode) {
         try {
-            String team = admin ? RadioService.readTeam(this) : null;
+            String team = RadioService.readTeam(this);
             JSONObject saved = team == null ? null : new JSONObject(team);
+            if (!admin) {
+                if (saved != null && saved.getString("code").equals(typedCode)) {
+                    return "Este es el celular del administrador. Déjalo con esa sesión y entra como mensajero desde otro celular.";
+                }
+                saved = null;
+            }
             String teamCode = !admin ? typedCode : saved == null ? Crypto.randomCode() : saved.getString("code");
             String userKey = Crypto.userKey(user, secret, teamCode);
             if (saved != null) {
@@ -286,6 +367,34 @@ public class MainActivity extends Activity {
         }
     }
 
+    /** El mensajero debe saber y aceptar que se comparte su ubicación; se le pregunta una sola vez. */
+    private void askConsent(String user) {
+        String mark = "consent " + user.toLowerCase(Locale.ROOT);
+        if (isAdmin() || !screen(this).getString(mark, "").isEmpty()) {
+            askPermissions();
+            return;
+        }
+        new AlertDialog.Builder(this).setTitle("Tu ubicación").setCancelable(false)
+                .setMessage("Mientras tengas la sesión abierta, el administrador de tu equipo verá tu ubicación en el mapa, también con la pantalla apagada. Para dejar de compartirla, cierra la sesión.")
+                .setPositiveButton("Acepto", (dialog, w) -> {
+                    screen(this).edit().putString(mark, "1").apply();
+                    askPermissions();
+                })
+                .setNegativeButton("Cancelar", (dialog, w) -> logOut()).show();
+        showLogin();
+    }
+
+    private void fail(String error) {
+        logOut();
+        RadioService.loginError = error;
+        showLogin();
+    }
+
+    private void giveUp() {
+        RadioService radio = RadioService.running;
+        if (verifying()) fail(radio != null && radio.online ? radio.linkProblem() : "Este celular no está conectado a un WiFi");
+    }
+
     private void askPermissions() {
         List<String> wanted = new ArrayList<>();
         Collections.addAll(wanted, Manifest.permission.RECORD_AUDIO, Manifest.permission.POST_NOTIFICATIONS);
@@ -297,12 +406,14 @@ public class MainActivity extends Activity {
     @Override
     public void onRequestPermissionsResult(int request, String[] permissions, int[] results) {
         if (!hasMic()) {
-            logOut();
-            toast("Sin permiso de micrófono no se puede hablar. Actívalo en los ajustes de la app.");
+            fail("Sin permiso de micrófono no se puede hablar. Actívalo en los ajustes de la app.");
             return;
         }
         password.setText("");
         startRadio();
+        main.removeCallbacks(giveUp);
+        main.postDelayed(giveUp, VERIFY_MS);
+        showLogin();
         if (getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) return;
         try { // sin esta excepción algunos celulares cierran la app con la pantalla apagada
             startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -317,7 +428,7 @@ public class MainActivity extends Activity {
 
     private void logOut() {
         stopService(new Intent(this, RadioService.class));
-        RadioService.prefs(this).edit().remove("role").apply();
+        RadioService.endSession(this);
         showLogin();
         render();
     }
@@ -333,7 +444,10 @@ public class MainActivity extends Activity {
         findViewById(R.id.root).setBackgroundColor(paper);
         getWindow().setStatusBarColor(paper); // desde Android 15 no tiene efecto: ahí ya se ve el fondo
         getWindow().setNavigationBarColor(paper);
-        if (!inside) return;
+        if (!inside) {
+            showLogin();
+            return;
+        }
 
         SharedPreferences prefs = RadioService.prefs(this);
         boolean admin = isAdmin();
@@ -347,7 +461,6 @@ public class MainActivity extends Activity {
             Button button = (Button) tabs.getChildAt(i);
             button.setVisibility(i >= MAP && !admin ? View.GONE : View.VISIBLE);
             button.setSelected(i == tab);
-            button.setTextColor(getColor(i == tab ? R.color.free : R.color.muted));
         }
         if (tab >= MAP && !admin) tab = ORDERS;
         findViewById(R.id.radioPage).setVisibility(tab == RADIO ? View.VISIBLE : View.GONE);
@@ -387,8 +500,22 @@ public class MainActivity extends Activity {
         talk.setText(action);
         talk.setEnabled(radio.online);
         talk.setBackgroundTintList(ColorStateList.valueOf(getColor(color)));
+        findViewById(R.id.talkBase).setBackgroundTintList(ColorStateList.valueOf(getColor(color)));
         if (radio.isTalking() && !wasTalking) talk.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
         wasTalking = radio.isTalking();
+    }
+
+    /** Desliza la marca hasta la pestaña elegida. */
+    private void movePill(boolean slide) {
+        View pill = findViewById(R.id.pill);
+        View target = tabs.getChildAt(tab);
+        if (target.getWidth() == 0) return;
+        if (pill.getWidth() != target.getWidth()) {
+            pill.getLayoutParams().width = target.getWidth();
+            pill.requestLayout();
+        }
+        if (slide) pill.animate().translationX(target.getLeft()).setDuration(320).setInterpolator(new OvershootInterpolator(1.1f));
+        else pill.setTranslationX(target.getLeft());
     }
 
     private void renderMap(RadioService radio) {
@@ -414,11 +541,27 @@ public class MainActivity extends Activity {
                 if (items.isEmpty()) header += "\n\nCrea el usuario de cada mensajero para poder asignarle domicilios.";
                 items.add(adminCard());
             } else {
-                for (JSONObject order : list(radio.state, tab == ORDERS ? "orders" : "history")) items.add(orderCard(order, admin, radio.linked));
+                List<JSONObject> orders = tab == ORDERS ? list(radio.state, "orders")
+                        : admin ? radio.history(filterCourier, filterDay) : list(radio.state, "history");
+                LocalDate day = null;
+                for (JSONObject order : orders) {
+                    long at = Dispatch.deliveredAt(order);
+                    if (tab == HISTORY && !Dispatch.day(at).equals(day)) {
+                        day = Dispatch.day(at);
+                        items.add(dayCard(orders, day, at));
+                    }
+                    items.add(orderCard(order, admin, radio.linked));
+                }
                 if (!admin) header = account(radio.state, RadioService.prefs(this).getString("name", ""));
-                if (items.isEmpty()) header += (header.isEmpty() ? "" : "\n\n") + (tab == HISTORY ? "Aquí quedan los domicilios entregados."
+                if (items.isEmpty()) header += (header.isEmpty() ? "" : "\n\n") + (tab == HISTORY ? filterCourier != null || filterDay != null ? "No hay entregas con ese filtro." : "Aquí quedan los domicilios entregados."
                         : admin ? "No hay domicilios pendientes." : "No tienes domicilios asignados.");
             }
+        }
+        boolean filters = admin && tab == HISTORY;
+        findViewById(R.id.filters).setVisibility(filters ? View.VISIBLE : View.GONE);
+        if (filters) {
+            ((TextView) findViewById(R.id.filterCourier)).setText(filterCourier == null ? "Mensajero: todos" : filterCourier);
+            ((TextView) findViewById(R.id.filterDay)).setText(filterDay == null ? "Fecha: todas" : date(filterDay.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()));
         }
         // Repintar solo si algo cambió: si no, una ubicación nueva cancelaría el toque sobre un botón.
         StringBuilder now = new StringBuilder(tab + header);
@@ -432,6 +575,31 @@ public class MainActivity extends Activity {
         cards.notifyDataSetChanged();
     }
 
+    private void pickCourier() {
+        TreeSet<String> names = new TreeSet<>(courierNames()); // y los eliminados que ya hicieron entregas
+        for (JSONObject order : RadioService.running.history(null, null)) names.add(order.optString("courier"));
+        List<String> options = new ArrayList<>(names);
+        options.add(0, "Todos");
+        new AlertDialog.Builder(this).setTitle("Entregas de").setItems(options.toArray(new String[0]), (dialog, i) -> {
+            filterCourier = i == 0 ? null : options.get(i);
+            render();
+        }).show();
+    }
+
+    private void pickDay() {
+        LocalDate start = filterDay == null ? LocalDate.now() : filterDay;
+        DatePickerDialog dialog = new DatePickerDialog(this, (view, year, month, day) -> {
+            filterDay = LocalDate.of(year, month + 1, day);
+            render();
+        }, start.getYear(), start.getMonthValue() - 1, start.getDayOfMonth());
+        dialog.getDatePicker().setMaxDate(System.currentTimeMillis());
+        dialog.setButton(DialogInterface.BUTTON_NEUTRAL, "Todas", (d, w) -> {
+            filterDay = null;
+            render();
+        });
+        dialog.show();
+    }
+
     private static List<JSONObject> list(JSONObject state, String field) {
         List<JSONObject> items = new ArrayList<>();
         JSONArray array = state.optJSONArray(field);
@@ -440,6 +608,19 @@ public class MainActivity extends Activity {
     }
 
     // ---------------------------------------------------------------- Tarjetas
+
+    private Card dayCard(List<JSONObject> orders, LocalDate day, long at) {
+        int count = 0;
+        long earned = 0;
+        for (JSONObject order : orders) {
+            if (!Dispatch.day(Dispatch.deliveredAt(order)).equals(day)) continue;
+            count++;
+            earned += order.optLong("fee");
+        }
+        Card card = new Card();
+        card.label = date(at) + " · " + count + (count == 1 ? " entrega · " : " entregas · ") + money(earned);
+        return card;
+    }
 
     private Card orderCard(JSONObject order, boolean admin, boolean linked) {
         String status = order.optString("status");
@@ -554,6 +735,10 @@ public class MainActivity extends Activity {
 
     private static String money(long pesos) {
         return "$" + NumberFormat.getIntegerInstance(new Locale("es", "CO")).format(pesos);
+    }
+
+    private String date(long at) {
+        return DateUtils.formatDateTime(this, at, DateUtils.FORMAT_SHOW_DATE | DateUtils.FORMAT_SHOW_WEEKDAY | DateUtils.FORMAT_ABBREV_ALL);
     }
 
     private String when(long at) {
@@ -787,7 +972,7 @@ public class MainActivity extends Activity {
     }
 
     private static final class Card {
-        String label, title, body;
+        String label, title, body; // sin title es el encabezado de un día
         int color;
         final List<String> buttons = new ArrayList<>();
         final List<Runnable> actions = new ArrayList<>(); // null: botón visible pero sin conexión
@@ -822,9 +1007,24 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public int getViewTypeCount() {
+            return 2;
+        }
+
+        @Override
+        public int getItemViewType(int i) {
+            return items.get(i).title == null ? 1 : 0;
+        }
+
+        @Override
         public View getView(int i, View recycled, ViewGroup parent) {
-            View view = recycled != null ? recycled : getLayoutInflater().inflate(R.layout.card, parent, false);
             Card card = items.get(i);
+            View view = recycled != null ? recycled
+                    : getLayoutInflater().inflate(card.title == null ? R.layout.day : R.layout.card, parent, false);
+            if (card.title == null) {
+                ((TextView) view).setText(card.label);
+                return view;
+            }
             TextView label = view.findViewById(R.id.label);
             label.setText(card.label);
             label.setTextColor(getColor(card.color));

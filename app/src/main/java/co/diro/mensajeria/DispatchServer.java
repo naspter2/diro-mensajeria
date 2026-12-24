@@ -10,7 +10,9 @@ import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.Base64;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
@@ -46,6 +48,12 @@ final class DispatchServer implements Closeable {
                     close();
                 }
             });
+        }
+
+        /** Se despide y cierra, sin que el mensaje se pierda. */
+        void dismiss(JSONObject last) {
+            send(last);
+            out.execute(this::close);
         }
 
         void close() {
@@ -119,7 +127,7 @@ final class DispatchServer implements Closeable {
             name = courier.getString("name");
             client = new Client(stream, courier.getString("key"));
             Client previous = clients.put(name, client);
-            if (previous != null) previous.close();
+            if (previous != null) previous.dismiss(new JSONObject().put("t", "replaced"));
             client.send(dispatch.stateFor(name));
             onChange.run();
             while (true) handle(name, client, new JSONObject(stream.read(MAX_ACTION)));
@@ -169,6 +177,10 @@ final class DispatchServer implements Closeable {
             }
         }
         onChange.run();
+    }
+
+    List<JSONObject> history(String courier, LocalDate day) throws JSONException {
+        return dispatch.history(courier, day);
     }
 
     JSONObject state() throws JSONException {

@@ -113,6 +113,26 @@ public class DispatchTest {
     }
 
     @Test
+    public void elHistorialSeBuscaPorMensajeroYFecha() throws Exception {
+        for (String courier : new String[]{"Luis", "Ana", "Luis"}) jefe("save").apply("order", order(courier));
+        for (int id = 1; id <= 3; id++) {
+            String courier = id == 2 ? "Ana" : "Luis";
+            as(courier, "answer").apply("id", id, "accept", true);
+            for (String step : new String[]{"recogido", "en_camino", "entregado"}) as(courier, "advance").apply("id", id, "to", step);
+        }
+        JSONObject team = new JSONObject(saved); // el domicilio 1 se entregó el 5 de marzo de 2026
+        long march = java.time.LocalDate.of(2026, 3, 5).atTime(23, 59).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli();
+        team.getJSONArray("orders").getJSONObject(0).getJSONObject("times").put("entregado", march);
+        Dispatch loaded = new Dispatch(team.toString(), text -> { });
+        assertEquals(3, loaded.history(null, null).size());
+        assertEquals(1, loaded.history(null, null).get(2).getInt("id")); // el más viejo, de último
+        assertEquals(2, loaded.history("Luis", null).size());
+        assertEquals(1, loaded.history("Luis", java.time.LocalDate.of(2026, 3, 5)).size());
+        assertEquals(0, loaded.history("Ana", java.time.LocalDate.of(2026, 3, 5)).size());
+        assertEquals(0, loaded.history(null, java.time.LocalDate.of(2026, 3, 6)).size());
+    }
+
+    @Test
     public void validaDatosYPermisos() throws Exception {
         assertNotNull(jefe("save").apply("order", order("Luis").put("client", " ")));
         assertNotNull(jefe("save").apply("order", order("Luis").put("bill", 20000)));

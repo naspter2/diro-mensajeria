@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- En grises: el color del estado se multiplica encima y conserva las luces y las sombras. -->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item>
+        <shape android:shape="oval">
+            <gradient android:angle="270" android:startColor="#FFFFFF" android:endColor="#C4C4C4" />
+        </shape>
+    </item>
+    <item android:bottom="12dp" android:left="12dp" android:right="12dp" android:top="12dp">
+        <shape android:shape="oval">
+            <gradient android:angle="270" android:startColor="#E2E2E2" android:endColor="#FFFFFF" />
+        </shape>
+    </item>
+</layer-list>

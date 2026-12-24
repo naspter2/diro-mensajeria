@@ -48,6 +48,7 @@ import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +67,8 @@ import okio.ByteString;
 public class RadioService extends Service {
     static RadioService running;
     static Runnable onChange = () -> {};
+    /** Por qué se cerró la sesión sola; se muestra en la entrada. */
+    static String loginError = "";
 
     private static final int FRAME_PCM_BYTES = Adpcm.SAMPLES * 2;
     private static final int RETRY_MS = 3000;
@@ -82,7 +85,6 @@ public class RadioService extends Service {
     /** Domicilios, historial y cuentas que puede ver este usuario; null hasta que lleguen. */
     JSONObject state;
     boolean linked;
-    boolean denied;
     private boolean refused;
 
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -110,7 +112,20 @@ public class RadioService extends Service {
     }
 
     boolean isAdmin() {
-        return prefs(this).getString("role", "").equals("admin");
+        return isAdmin(this);
+    }
+
+    static boolean isAdmin(Context context) {
+        return prefs(context).getString("role", "").equals("admin");
+    }
+
+    /** El mensajero solo está adentro cuando el celular del administrador ya reconoció su usuario y contraseña. */
+    static boolean loggedIn(Context context) {
+        return isAdmin(context) || !prefs(context).getString("verified", "").isEmpty();
+    }
+
+    static void endSession(Context context) {
+        prefs(context).edit().remove("role").remove("verified").apply();
     }
 
     /** Datos del equipo en el celular del administrador, o null si todavía no ha creado uno. */
@@ -212,8 +227,7 @@ public class RadioService extends Service {
     private Notification notification() {
         return new Notification.Builder(this, "radio")
                 .setSmallIcon(R.drawable.ic_notification)
-                .setContentTitle(getString(R.string.app_name))
-                .setContentText(sharesPlace() ? status + " · compartiendo tu ubicación" : status)
+                .setContentTitle(online && linked ? "Conectado" : "Desconectado")
                 .setOngoing(true)
                 .setContentIntent(openApp())
                 .build();
@@ -226,8 +240,18 @@ public class RadioService extends Service {
     private void setStatus(boolean online, String status) {
         this.online = online;
         this.status = status;
-        getSystemService(NotificationManager.class).notify(1, notification());
+        refreshNotification();
         onChange.run();
+    }
+
+    private void refreshNotification() {
+        getSystemService(NotificationManager.class).notify(1, notification());
+    }
+
+    private void closeSession(String reason) {
+        loginError = reason;
+        endSession(this);
+        stopSelf();
     }
 
     private void connect() {
@@ -280,7 +304,6 @@ public class RadioService extends Service {
     /** Por qué este mensajero no está conectado con el administrador, o vacío si ya lo está. */
     String linkProblem() {
         if (linked) return "";
-        if (denied) return "Usuario o contraseña incorrectos. Sal y vuelve a entrar.";
         if (SystemClock.elapsedRealtime() - adminAt < ADMIN_GONE_MS) {
             return !refused ? "Conectando con el administrador…" : "Se ve al administrador, pero este WiFi no deja conectar con él. Prueben con otro WiFi o con el que comparte un celular.";
         }
@@ -313,8 +336,15 @@ public class RadioService extends Service {
             main.post(() -> {
                 refused = !linked && !nowLinked; // un intento que no llegó a entrar, no una conexión que se cayó
                 linked = nowLinked;
-                denied = nowDenied;
-                if (linked) sendPlace();
+                if (nowDenied) {
+                    closeSession("Usuario o contraseña incorrectos");
+                    return;
+                }
+                if (linked) {
+                    prefs(RadioService.this).edit().putString("verified", "1").apply();
+                    sendPlace();
+                }
+                refreshNotification();
                 onChange.run();
             });
         }
@@ -324,6 +354,7 @@ public class RadioService extends Service {
             main.post(() -> {
                 String type = message.optString("t");
                 if (type.equals("state")) show(message);
+                if (type.equals("replaced")) closeSession("Tu usuario entró en otro celular");
                 if (type.equals("error")) Toast.makeText(RadioService.this, message.optString("text"), Toast.LENGTH_LONG).show();
             });
         }
@@ -365,6 +396,15 @@ public class RadioService extends Service {
         if (client == null || !linked) return "Sin conexión con el administrador";
         client.send(action);
         return null; // si el administrador no lo admite, llega como mensaje "error"
+    }
+
+    /** Buscador del historial del administrador. */
+    List<JSONObject> history(String courier, LocalDate day) {
+        try {
+            return server == null ? new ArrayList<>() : server.history(courier, day);
+        } catch (JSONException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     private boolean sharesPlace() {
@@ -461,6 +501,7 @@ public class RadioService extends Service {
             try {
                 JSONObject message = new JSONObject(text);
                 String type = message.getString("t");
+                if (!loggedIn(RadioService.this) && !type.equals("users")) return; // sin usuario válido no se oye el canal
                 if (type.equals("start")) player.post(RadioService.this::startPlayback);
                 if (type.equals("end")) player.post(track::stop);
                 main.post(() -> {
@@ -473,7 +514,7 @@ public class RadioService extends Service {
         @Override
         public void onMessage(WebSocket s, ByteString frame) {
             short[] pcm = Adpcm.decode(frame.toByteArray());
-            if (pcm != null) player.post(() -> track.write(pcm, 0, pcm.length));
+            if (pcm != null && loggedIn(RadioService.this)) player.post(() -> track.write(pcm, 0, pcm.length));
         }
 
         @Override

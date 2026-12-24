@@ -27,6 +27,10 @@ def tap(text, tmo=12):
     n=find(lambda n:n.get('text','').lower()==text.lower() and n.get('enabled')=='true', tmo)
     if not n: fails.append('no encuentro '+text); print('FALLA no encuentro',text,[k['text'] for k in nodes(dump()) if k.get('text')]); shot('falla_'+text.replace(' ','_')); return
     tapn(n)
+def tapd(desc):
+    n=find(lambda n:n.get('content-desc','')==desc)
+    if n: tapn(n)
+    else: fails.append('no encuentro '+desc); print('FALLA no encuentro',desc)
 def rid(i): return lambda n:n.get('resource-id','')==PKG+':id/'+i
 def scroll_to(i):
     for _ in range(6):
@@ -77,7 +81,7 @@ start=lambda: (adb('am start -W -n '+PKG+'/.MainActivity'), time.sleep(2))
 PARTE=sys.argv[1]
 def admin():
   global code
-  start(); sees('abre en la entrada','Código del equipo'); shot('01_entrada')
+  start(); sees('abre en la entrada','Código del equipo'); shot('01_entrada'); tapd('Cambiar a modo oscuro'); time.sleep(2); shot('01b_luna'); tapd('Cambiar a modo claro'); time.sleep(2); shot('01c_sol')
   tap('Soy el administrador'); sees('ofrece crear equipo','Crear equipo'); typ('name','Jefe'); typ('password','jefe123'); hide(); shot('02_crear_equipo'); tap('Crear equipo')
   sees('entra como administrador','Jefe · Administrador',30); sees('sin domicilios','No hay domicilios'); crash('entrar'); shot('03_admin_vacio')
   tap('Equipo'); n=sees('muestra el codigo','Código del equipo:'); code=re.search(r'([A-Z0-9]{4}-){2}[A-Z0-9]{4}',n['text'])[0].replace('-','') if n else ''
@@ -94,9 +98,10 @@ def admin():
   luis.send(t='answer',id=1,accept=False,reason='Muy lejos'); sees('rechazado por asignar','Rechazado – por asignar'); shot('11_rechazado')
   tap('Asignar'); tap('Luis'); sees('reasignado','Esperando respuesta'); luis.send(t='answer',id=1,accept=True); sees('asignado','Asignado a Luis')
   tap('Mapa'); time.sleep(9); shot('12_mapa'); crash('mapa'); tap('Radio'); sees('radio del administrador','Canal libre'); shot('13_radio')
-  n=find(rid('talk')); x,y=center(n) if n else (0,0); p=subprocess.Popen(['adb','shell','input swipe %d %d %d %d 3000'%(x,y,x,y)]); time.sleep(1.5); shot('14_hablando'); p.wait(); sees('suelta y queda libre','Canal libre'); crash('hablar')
+  n=find(rid('talk')); x,y=center(n) if n else (0,0); p=subprocess.Popen(['adb','shell','input swipe %d %d %d %d 3000'%(x,y,x,y)]); time.sleep(1.2); shot('14_hablando'); p.wait(); sees('suelta y queda libre','Canal libre'); crash('hablar')
   for s in ('recogido','en_camino','entregado'): luis.send(t='advance',id=1,to=s); time.sleep(.5)
-  tap('Historial'); sees('historial','Entregado por Luis'); shot('15_historial'); tap('Equipo'); sees('cuenta del mensajero','$5.000'); 
+  tap('Historial'); sees('historial','Entregado por Luis'); sees('encabezado del dia','1 entrega ·'); shot('15_historial')
+  tap('Mensajero: todos'); time.sleep(1); shot('15b_quien'); tap('Luis'); sees('filtra por mensajero','Entregado por Luis'); tap('Fecha: todas'); time.sleep(1); shot('15c_calendario'); n=find(lambda n:n.get('text','').upper() in('OK','ACEPTAR')); tapn(n); time.sleep(1); sees('filtra por hoy','Entregado por Luis'); shot('15d_filtrado'); tap('Equipo'); sees('cuenta del mensajero','$5.000'); 
   adb('am force-stop '+PKG); start(); sees('sigue con la sesion abierta','Jefe · Administrador',20); tap('Historial'); sees('datos guardados','Entregado por Luis'); luis.p.kill()
   tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada como administrador','Ingresar al Sistema'); shot('29_entrada_admin'); crash('salir')
   tap('Olvidé la contraseña'); time.sleep(1); shot('30_sin_bloqueo'); sees('sin PIN no deja, y no borra nada','Olvidé la contraseña')
@@ -107,11 +112,13 @@ def admin():
 def mensajero():
   adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); adb('svc data enable'); [time.sleep(2) for _ in range(30) if 'eth0' not in adb('ip -4 addr')]; print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); threading.Thread(target=lambda:[(sh('adb emu geo fix -75.5144 10.399%d'%(k%9)),time.sleep(3)) for k in range(60)],daemon=True).start()
   CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')
-  start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Ingresar al Sistema'); sees('avisa clave mala','incorrectos',30); shot('17_clave_mala')
-  tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','luis123'); hide(); tap('Ingresar al Sistema'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
+  start(); typ('name','luis'); typ('password','malamala'); typ('code',CODE); hide(); shot('16_entrada_oscura'); tap('Ingresar al Sistema'); sees('pide permiso para la ubicacion','verá tu ubicación en el mapa'); shot('16b_permiso'); tap('Acepto'); sees('avisa clave mala en la entrada','Usuario o contraseña incorrectos',30); sees('y no entro','Ingresar al Sistema'); shot('17_clave_mala')
+  typ('name',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(6)]; adb("input text 'Fantasma'"); typ('password','loquesea'); hide(); tap('Ingresar al Sistema'); tap('Acepto'); sees('usuario que no existe: mismo mensaje','Usuario o contraseña incorrectos',30)
+  typ('name',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(9)]; adb("input text 'luis'")
+  typ('password','luis123'); hide(); tap('Ingresar al Sistema'); sees('sin domicilios','No tienes domicilios',30); jefe.until('el administrador lo ve con ubicacion','"place"',60)
   o=dict(client='Marta Perez',phone='3001234567',address='Calle 30 # 17-109, Manga, Cartagena',content='2 pizzas y 1 gaseosa',value=40000,fee=5000,payment='efectivo',bill=50000,courier='Luis')
   jefe.send(t='save',order=o); jefe.send(t='save',order=dict(o,client='Pedro',payment='transferencia',address='Av. Pedro de Heredia 45-20'))
-  sees('llega el domicilio','Domicilio nuevo'); shot('18_nuevos'); print('avisos:',re.findall(r'android.title=\S+ \(([^)]*)\)',adb('dumpsys notification --noredact'))[:4])
+  sees('llega el domicilio','Domicilio nuevo'); shot('18_nuevos'); print('barra:',[x for x in re.findall(r'android.title=\S+ \(([^)]*)\)',adb('dumpsys notification --noredact')) if 'onectado' in x]); print('avisos:',re.findall(r'android.title=\S+ \(([^)]*)\)',adb('dumpsys notification --noredact'))[:4])
   tap('No aceptar'); time.sleep(1); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[0]); adb("input text 'Muy%slejos'"); hide(); shot('19_motivo'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='no aceptar']; tapn(n[-1]); jefe.until('el rechazo llega con motivo','Muy lejos')
   tap('Aceptar'); jefe.until('la aceptacion llega','asignado'); sees('sigue el paso','Ya lo recogí'); shot('20_aceptado'); tap('Ya lo recogí'); tap('Voy en camino'); tap('Entregado'); sees('confirma','no se puede deshacer'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='entregado']; tapn(n[-1]); jefe.until('entrega registrada','entregado')
   sees('su cuenta','Hoy: 1 entregas'); tap('Historial'); sees('historial del mensajero','Entregado por Luis'); shot('21_historial_mensajero'); tap('Radio'); shot('22_radio_oscura'); crash('mensajero')

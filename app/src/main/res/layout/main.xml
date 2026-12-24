@@ -5,8 +5,12 @@
     android:layout_height="match_parent"
     android:fitsSystemWindows="true">
 
-    <ScrollView
+    <FrameLayout
         android:id="@+id/login"
+        android:layout_width="match_parent"
+        android:layout_height="match_parent">
+
+    <ScrollView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
         android:clipToPadding="false">
@@ -77,6 +81,17 @@
                     <EditText android:id="@id/code" style="@style/LoginField" android:hint="Ej: ABCD-EFGH-JKMN" android:inputType="textCapCharacters|textNoSuggestions" android:maxLength="20" />
                 </LinearLayout>
 
+                <TextView
+                    android:id="@+id/loginError"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="20dp"
+                    android:accessibilityLiveRegion="assertive"
+                    android:gravity="center"
+                    android:textColor="@color/talking"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
                 <Button
                     android:id="@+id/enter"
                     android:layout_width="match_parent"
@@ -94,6 +109,16 @@
             <Button android:id="@+id/switchRole" style="@style/LoginLink" android:layout_marginTop="16dp" />
         </LinearLayout>
     </ScrollView>
+
+        <ImageButton
+            android:id="@+id/theme"
+            android:layout_width="48dp"
+            android:layout_height="48dp"
+            android:layout_gravity="top|end"
+            android:layout_margin="4dp"
+            android:background="?android:attr/selectableItemBackgroundBorderless"
+            android:tint="@color/brand_text" />
+    </FrameLayout>
 
     <LinearLayout
         android:id="@+id/home"
@@ -143,6 +168,7 @@
             android:textSize="15sp" />
 
         <FrameLayout
+            android:id="@+id/pages"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_weight="1">
@@ -171,13 +197,27 @@
                     android:layout_height="0dp"
                     android:layout_weight="1">
 
+                    <View
+                        android:id="@+id/talkBase"
+                        android:layout_width="232dp"
+                        android:layout_height="232dp"
+                        android:layout_gravity="center"
+                        android:layout_marginTop="16dp"
+                        android:background="@drawable/ptt_base"
+                        android:backgroundTintMode="multiply"
+                        android:elevation="10dp" />
+
                     <Button
                         android:id="@+id/talk"
-                        android:layout_width="240dp"
-                        android:layout_height="240dp"
+                        android:layout_width="232dp"
+                        android:layout_height="232dp"
                         android:layout_gravity="center"
-                        android:background="@drawable/ptt_button"
-                        android:padding="32dp"
+                        android:background="@drawable/ptt_face"
+                        android:backgroundTintMode="multiply"
+                        android:elevation="11dp"
+                        android:outlineProvider="none"
+                        android:padding="36dp"
+                        android:stateListAnimator="@null"
                         android:textAllCaps="false"
                         android:textColor="@color/on_state"
                         android:textSize="24sp" />
@@ -211,6 +251,18 @@
                     android:textIsSelectable="true"
                     android:textSize="17sp" />
 
+                <LinearLayout
+                    android:id="@+id/filters"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:paddingHorizontal="16dp"
+                    android:paddingBottom="4dp">
+
+                    <Button android:id="@+id/filterCourier" style="@style/Filter" android:layout_marginEnd="8dp" />
+                    <Button android:id="@+id/filterDay" style="@style/Filter" />
+                </LinearLayout>
+
                 <ListView
                     android:id="@+id/list"
                     android:layout_width="match_parent"
@@ -231,18 +283,35 @@
                 android:layout_height="match_parent" />
         </FrameLayout>
 
-        <LinearLayout
-            android:id="@+id/tabs"
+        <FrameLayout
             android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:background="@color/card"
-            android:orientation="horizontal">
+            android:layout_height="64dp"
+            android:layout_marginHorizontal="12dp"
+            android:layout_marginTop="6dp"
+            android:layout_marginBottom="10dp"
+            android:background="@drawable/tab_bar"
+            android:elevation="8dp"
+            android:paddingHorizontal="6dp">
 
-            <Button style="@style/Tab" android:text="Radio" />
-            <Button style="@style/Tab" android:text="Domicilios" />
-            <Button style="@style/Tab" android:text="Historial" />
-            <Button style="@style/Tab" android:text="Mapa" />
-            <Button style="@style/Tab" android:text="Equipo" />
-        </LinearLayout>
+            <View
+                android:id="@+id/pill"
+                android:layout_width="0dp"
+                android:layout_height="52dp"
+                android:layout_gravity="center_vertical"
+                android:background="@drawable/tab_pill" />
+
+            <LinearLayout
+                android:id="@+id/tabs"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:orientation="horizontal">
+
+                <Button style="@style/Tab" android:drawableTop="@drawable/ic_notification" android:text="Radio" />
+                <Button style="@style/Tab" android:drawableTop="@drawable/ic_tab_orders" android:text="Domicilios" />
+                <Button style="@style/Tab" android:drawableTop="@drawable/ic_tab_history" android:text="Historial" />
+                <Button style="@style/Tab" android:drawableTop="@drawable/ic_tab_map" android:text="Mapa" />
+                <Button style="@style/Tab" android:drawableTop="@drawable/ic_tab_team" android:text="Equipo" />
+            </LinearLayout>
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>
