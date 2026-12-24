@@ -22,4 +22,5 @@
     <bool name="light_bars">false</bool>
 
     <style name="BaseTheme" parent="android:Theme.Material.NoActionBar" />
+    <style name="BaseDialog" parent="android:Theme.Material.Dialog.Alert" />
 </resources>

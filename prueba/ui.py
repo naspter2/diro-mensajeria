@@ -47,6 +47,16 @@ def typ(i, text):
         hide()
     else: fails.append('campo '+i); print('FALLA campo',i); shot('falla_campo_'+i); return
     adb("input text '"+text.replace(' ','%s')+"'"); time.sleep(.3)
+def fill(text):
+    # campo de una ventana: el teclado la mueve, asi que se comprueba lo que quedo escrito
+    for k in range(4):
+        e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText'][-1]
+        if e.get('focused')!='true': tapn(e); time.sleep(1)
+        adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(14)]; adb("input text '"+text+"'"); time.sleep(.5)
+        got=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText'][-1].get('text')
+        print('   escrito:',got)
+        if got==text: return
+    fails.append('ventana '+text)
 def hide(): 
     if 'mInputShown=true' in adb('dumpsys input_method'): adb('input keyevent 4'); time.sleep(.8)
 def sees(what, text, tmo=15):
@@ -106,9 +116,9 @@ def admin():
   tap('Salir'); sees('pide confirmar','No se borra nada'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); sees('vuelve a la entrada como administrador','Ingresar al Sistema'); shot('29_entrada_admin'); crash('salir')
   tap('Olvidé la contraseña'); time.sleep(1); shot('30_sin_bloqueo'); sees('sin PIN no deja, y no borra nada','Olvidé la contraseña')
   print(adb('locksettings set-pin 1234')); tap('Olvidé la contraseña'); time.sleep(3); shot('31_pin'); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); sees('dice el usuario','Usuario: Jefe'); shot('32_nueva')
-  e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'nueva99'"); hide(); tap('Guardar'); typ('password','jefe123'); hide(); tap('Ingresar al Sistema'); time.sleep(3); sees('la vieja ya no sirve','Olvidé la contraseña')
-  typ('password',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(8)]; adb("input text 'nueva99'"); hide(); tap('Ingresar al Sistema'); sees('entra con la nueva','Jefe · Administrador',30); tap('Historial'); sees('todo sigue ahi','Entregado por Luis'); tap('Equipo'); sees('mismo codigo',code[:4]+'-'); shot('33_equipo'); crash('recuperar')
-  tap('Cambiar contraseña'); time.sleep(3); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); e=[x for x in nodes(dump()) if x.get('class')=='android.widget.EditText']; tapn(e[-1]); adb("input text 'otra777'"); hide(); tap('Guardar'); tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','otra777'); hide(); tap('Ingresar al Sistema'); sees('cambiada desde adentro','Jefe · Administrador',30); crash('cambiar')
+  fill('nueva99'); hide(); tap('Guardar'); time.sleep(1); print('   avisos:',[l[-160:] for l in sh('adb logcat -d -s Toast NotificationService | tail -3').splitlines()]); typ('password','jefe123'); hide(); tap('Ingresar al Sistema'); time.sleep(3); sees('la vieja ya no sirve','Usuario o contraseña incorrectos')
+  typ('password',''); adb('input keyevent 123'); [adb('input keyevent 67') for _ in range(8)]; adb("input text 'nueva99'"); hide(); shot('32b_antes'); tap('Ingresar al Sistema'); time.sleep(.3); shot('32c_despues'); sees('entra con la nueva','Jefe · Administrador',30); tap('Historial'); sees('todo sigue ahi','Entregado por Luis'); tap('Equipo'); sees('mismo codigo',code[:4]+'-'); shot('33_equipo'); crash('recuperar')
+  tap('Cambiar contraseña'); time.sleep(3); adb('input text 1234'); adb('input keyevent 66'); time.sleep(3); fill('otra777'); hide(); tap('Guardar'); tap('Salir'); n=[x for x in nodes(dump()) if x.get('text','').lower()=='salir']; tapn(n[-1]); time.sleep(1); typ('password','otra777'); hide(); tap('Ingresar al Sistema'); sees('cambiada desde adentro','Jefe · Administrador',30); crash('cambiar')
 def mensajero():
   adb('am force-stop '+PKG); adb('cmd uimode night yes'); sh('adb forward --remove-all'); adb('svc wifi disable'); adb('svc data enable'); [time.sleep(2) for _ in range(30) if 'eth0' not in adb('ip -4 addr')]; print('redir',sh('adb emu redir add udp:47476:47474'),adb('ip -4 addr')); threading.Thread(target=lambda:[(sh('adb emu geo fix -75.5144 10.399%d'%(k%9)),time.sleep(3)) for k in range(60)],daemon=True).start()
   CODE='ABCDEFGHJKMN'; jefe=Host('admin',CODE,'Luis','luis123')

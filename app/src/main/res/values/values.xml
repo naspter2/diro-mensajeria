@@ -31,6 +31,12 @@
     <bool name="light_bars">true</bool>
 
     <style name="BaseTheme" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="BaseDialog" parent="android:Theme.Material.Light.Dialog.Alert" />
+
+    <style name="Dialog" parent="BaseDialog">
+        <item name="android:windowBackground">@drawable/dialog</item>
+        <item name="android:colorAccent">@color/free</item>
+    </style>
 
     <style name="AppTheme" parent="BaseTheme">
         <item name="android:windowBackground">@color/paper</item>
@@ -38,6 +44,7 @@
         <item name="android:navigationBarColor">@color/paper</item>
         <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:colorAccent">@color/free</item>
+        <item name="android:alertDialogTheme">@style/Dialog</item>
         <item name="android:textColorPrimary">@color/ink</item>
         <item name="android:textColorSecondary">@color/muted</item>
     </style>
