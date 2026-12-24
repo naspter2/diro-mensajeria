@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
         if (text(name).isEmpty()) error = "Escribe tu nombre";
         else if (text(channel).isEmpty()) error = "Escribe el canal";
         else if (text(key).length() < MIN_KEY_LENGTH) error = "La clave tiene al menos " + MIN_KEY_LENGTH + " caracteres";
-        else if (RadioService.serverUrl(text(server)) == null) error = "Revisa la dirección del servidor";
+        else if (!text(server).isEmpty() && RadioService.serverUrl(text(server)) == null) error = "Revisa la dirección del servidor";
         if (error != null) {
             Toast.makeText(this, error, Toast.LENGTH_LONG).show();
             return;
@@ -147,8 +147,9 @@ public class MainActivity extends Activity {
             color = R.color.free;
         }
 
-        ((TextView) findViewById(R.id.channelName)).setText(
-                "Canal " + RadioService.prefs(this).getString("channel", ""));
+        SharedPreferences prefs = RadioService.prefs(this);
+        ((TextView) findViewById(R.id.channelName)).setText("Canal " + prefs.getString("channel", "")
+                + (prefs.getString("server", "").isEmpty() ? " · solo WiFi" : ""));
         TextView stateView = findViewById(R.id.state);
         stateView.setText(state);
         stateView.setTextColor(getColor(color));

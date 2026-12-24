@@ -13,7 +13,11 @@ import android.media.AudioFormat;
 import android.media.AudioRecord;
 import android.media.AudioTrack;
 import android.media.MediaRecorder;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Handler;
 import android.os.HandlerThread;
 import android.os.IBinder;
@@ -25,8 +29,12 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.io.IOException;
+import java.net.DatagramSocket;
+import java.net.InetSocketAddress;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.concurrent.TimeUnit;
 
 import okhttp3.HttpUrl;
@@ -58,6 +66,7 @@ public class RadioService extends Service {
     private Handler player;
     private AudioTrack track;
     private PowerManager.WakeLock wakeLock;
+    private WifiManager.MulticastLock broadcastLock;
     private WebSocket socket;
     private boolean pressed;
     private volatile AudioRecord recorder;
@@ -84,6 +93,8 @@ public class RadioService extends Service {
         getSystemService(NotificationManager.class).createNotificationChannel(
                 new NotificationChannel("radio", "Radio activo", NotificationManager.IMPORTANCE_LOW));
         wakeLock = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "diro:radio");
+        broadcastLock = getApplicationContext().getSystemService(WifiManager.class).createMulticastLock("diro:wifi");
+        broadcastLock.setReferenceCounted(false);
         playerThread.start();
         player = new Handler(playerThread.getLooper());
         track = new AudioTrack.Builder()
@@ -127,6 +138,7 @@ public class RadioService extends Service {
         player.post(track::release);
         playerThread.quitSafely();
         if (wakeLock.isHeld()) wakeLock.release();
+        if (broadcastLock.isHeld()) broadcastLock.release();
         onChange.run();
     }
 
@@ -150,11 +162,35 @@ public class RadioService extends Service {
 
     private void connect() {
         SharedPreferences prefs = prefs(this);
-        HttpUrl url = serverUrl(prefs.getString("server", "")).newBuilder()
-                .addQueryParameter("name", prefs.getString("name", ""))
-                .addQueryParameter("channel", prefs.getString("channel", "")).build();
+        String server = prefs.getString("server", "");
+        String name = prefs.getString("name", "");
+        String channel = prefs.getString("channel", "");
+        String key = prefs.getString("key", "");
+        if (server.isEmpty()) {
+            broadcastLock.acquire(); // sin esto Android descarta los saludos de los demás
+            socket = new WifiSocket(name, channel.toLowerCase(Locale.ROOT), key, this::openWifi, listener);
+            return;
+        }
+        HttpUrl url = serverUrl(server).newBuilder()
+                .addQueryParameter("name", name)
+                .addQueryParameter("channel", channel).build();
         socket = http.newWebSocket(new Request.Builder().url(url)
-                .header("Authorization", "Bearer " + Uri.encode(prefs.getString("key", ""))).build(), listener);
+                .header("Authorization", "Bearer " + Uri.encode(key)).build(), listener);
+    }
+
+    /** Amarra la conexión al WiFi: si este no tiene internet, Android mandaría todo por los datos móviles. */
+    private DatagramSocket openWifi() throws IOException {
+        DatagramSocket udp = new DatagramSocket(null);
+        udp.setReuseAddress(true);
+        udp.setBroadcast(true);
+        udp.bind(new InetSocketAddress(WifiSocket.PORT));
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        for (Network network : networks.getAllNetworks()) {
+            NetworkCapabilities type = networks.getNetworkCapabilities(network);
+            if (type != null && type.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                    && !type.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) network.bindSocket(udp);
+        }
+        return udp;
     }
 
     private void keepAlive() {

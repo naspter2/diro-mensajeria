@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="paper">#0D1512</color>
+    <color name="ink">#E6EFEA</color>
+    <color name="muted">#A3B3AB</color>
+    <color name="free">#4FC394</color>
+    <color name="listening">#FFB74D</color>
+    <color name="talking">#FF8A80</color>
+    <color name="offline">#9AA8A1</color>
+    <color name="on_state">#08110E</color>
+    <bool name="light_bars">false</bool>
+
+    <style name="BaseTheme" parent="android:Theme.Material.NoActionBar" />
+</resources>

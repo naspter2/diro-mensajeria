@@ -7,6 +7,10 @@ Pulsar para hablar por canales: habla una persona a la vez y el resto del canal 
 
 **Este repositorio es público.** No subas aquí la clave del equipo ni la llave de firma: la llave vive en los secretos `KEYSTORE_BASE64` y `KEYSTORE_PASSWORD` de GitHub.
 
+## Sin servidor
+
+Con la dirección del servidor vacía, los celulares del mismo WiFi se hablan directo, cifrado con la clave del equipo. No sirve en redes que aíslan a sus clientes, como muchas de invitados.
+
 ## 1. Servidor (una sola vez)
 
 1. En render.com: **New > Blueprint** y elige este repositorio.
